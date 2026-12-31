@@ -12,10 +12,10 @@ import sys
 from pathlib import Path
 
 import numpy as np
-from PIL import Image, ImageChops, ImageDraw, ImageFilter
+from PIL import Image, ImageDraw, ImageFilter
 
 sys.path.insert(0, str(Path(__file__).parent))
-from make_assets import GOLD, SCALE, down, lacquer, rope, shide, swizzle, torii
+from make_assets import swizzle
 
 ART = Path(__file__).resolve().parents[2] / "port" / "art"
 
@@ -59,7 +59,7 @@ def halo(image, color, grow, blur, strength):
 
 
 def outlined(logo, blur):
-    """The logo was made for white paper, so it gets a pale edge, then a shadow."""
+    """For the title picture: a pale edge, then a shadow."""
     pale, first = halo(logo, (255, 246, 226), 1, 1, 2.6)
     dark, second = halo(pale, (30, 2, 10), 1, blur, 1.6)
     return dark, first + second
@@ -73,34 +73,25 @@ def place(target, item, x, y):
 
 
 def background(people, logo):
-    s = SCALE
-    image = lacquer(480, 272, (120, 22, 34), (22, 8, 26))
-    d = ImageDraw.Draw(image)
-    d.ellipse((262 * s, 44 * s, 490 * s, 272 * s), fill=(214, 60, 52))
-    torii(d, 376, 286, 230, (74, 14, 26), s)
-    for i in range(11):
-        shide(d, (20 + i * 44) * s, 12 * s, s, i & 1)
-    rope(d, 480 * s, 4 * s, s)
-    image = down(image).convert("RGBA")
-    figures = fit(people, height=204)
-    image = place(image, halo(figures, (255, 250, 238), 1, 1, 1.0), 474 - figures.width, 70)
-    title = fit(logo, width=236)
-    image = place(image, outlined(title, 2), 14, 36)
+    """The cover art was drawn on white paper, so it stays on white."""
+    image = Image.new("RGBA", (480, 272), (255, 255, 255, 255))
+    figures = fit(people, height=236)
+    image.alpha_composite(figures, (478 - figures.width, 36))
+    image.alpha_composite(fit(logo, width=232), (14, 14))
     return image.convert("RGB")
 
 
 def icon(people, logo):
-    s = SCALE
-    image = lacquer(144, 80, (150, 28, 38), (44, 8, 26))
-    d = ImageDraw.Draw(image)
-    d.ellipse((34 * s, -4 * s, 110 * s, 72 * s), fill=(222, 70, 56))
-    image = down(image).convert("RGBA")
+    image = Image.new("RGBA", (144, 80), (255, 255, 255, 255))
     figures = fit(people, height=92)
-    image = place(image, halo(figures, (255, 250, 238), 1, 1, 1.0), (144 - figures.width) // 2, 1)
-    title = fit(logo, width=136)
-    image = place(image, outlined(title, 1), 4, 45)
-    ImageDraw.Draw(image).rectangle((0, 0, 143, 79), outline=GOLD)
-    return image.convert("RGB")
+    image.alpha_composite(figures, ((144 - figures.width) // 2, 1))
+    # The figures fade into the paper behind the logo.
+    fade = np.clip((np.arange(80) - 40) / 20, 0, 1)[:, None].repeat(144, 1)
+    paper = Image.new("RGBA", image.size, (255, 255, 255, 0))
+    paper.putalpha(Image.fromarray((fade * 255).astype(np.uint8)))
+    image.alpha_composite(paper)
+    title = halo(fit(logo, width=136), (255, 255, 255), 1, 1, 2.0)
+    return place(image, title, 4, 45).convert("RGB")
 
 
 def main():

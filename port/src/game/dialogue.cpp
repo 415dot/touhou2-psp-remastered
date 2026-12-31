@@ -112,7 +112,7 @@ bool World::dialogue_update(uint8_t keys) {
 	draw.truncate(d.scene_commands);
 	// She may have been blinking in the last frame.
 	draw.sprite(player.left, player.top, SPRITE_PLAYER);
-	constexpr uint32_t GOLD = 0xDEB25C;
+	constexpr uint32_t EDGE = 0xD682EC;
 	const int left = ((d.box_left < PLAYFIELD_LEFT)
 		? PLAYFIELD_LEFT
 		: d.box_left
@@ -120,15 +120,15 @@ bool World::dialogue_update(uint8_t keys) {
 	const int right = (d.box_left + PLAYFIELD_W);
 	const int w = (((right > PLAYFIELD_RIGHT) ? PLAYFIELD_RIGHT : right) - left);
 	if (w > 0) {
-		draw.veil(left, (BOX_TOP - 4), w, (BOX_H + 4), rgba(0x28060E, 222));
-		draw.veil(left, (BOX_TOP - 4), w, 2, rgba(GOLD, 255));
-		draw.veil(left, (BOX_TOP - 1), w, 1, rgba(GOLD, 120));
+		draw.veil(left, (BOX_TOP - 4), w, (BOX_H + 4), rgba(0x260838, 222));
+		draw.veil(left, (BOX_TOP - 4), w, 2, rgba(EDGE, 255));
+		draw.veil(left, (BOX_TOP - 1), w, 1, rgba(EDGE, 120));
 	}
 	if (
 		(d.part != Dialogue::Part::SLIDE_IN) && (d.part != Dialogue::Part::SLIDE_OUT)
 	) {
 		draw.veil(
-			(PLAYFIELD_LEFT + 6), (BOX_TOP + 6), 52, 52, rgba(GOLD, 255)
+			(PLAYFIELD_LEFT + 6), (BOX_TOP + 6), 52, 52, rgba(EDGE, 255)
 		);
 		draw.face((PLAYFIELD_LEFT + 8), (BOX_TOP + 8), dialogue_face());
 	}

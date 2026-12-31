@@ -16,7 +16,6 @@ extern const uint8_t ICONS[] asm("asset_icons");   // 128x64, 32 bits
 
 // 272 rows with 8 bits per pixel, behind a palette of 256 colours.
 extern const uint8_t PANEL[] asm("asset_panel");   // 256 pixels wide, 196 used
-extern const uint8_t MENU[] asm("asset_menu");    // 512 pixels wide, 480 used
 constexpr int PALETTE_BYTES = 1024;
 
 // The game's logo, 256x64 with 32 bits. nullptr if it was built without.

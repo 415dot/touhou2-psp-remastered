@@ -11,10 +11,11 @@
 namespace paint {
 
 constexpr uint32_t WHITE = 0xFFF4FAFF;
-constexpr uint32_t GOLD = 0xFF7ED2FF;
-constexpr uint32_t DIM = 0xFF9A9CC8;
-constexpr uint32_t INK = 0xFF1C1034; // on paper
-constexpr uint32_t RED = 0xFF2C20BE;
+constexpr uint32_t YELLOW = 0xFF50F0FF;
+constexpr uint32_t DIM = 0xFFDCB4CC;
+constexpr uint32_t EDGE = 0xFFEC82D6;
+constexpr uint32_t FIELD = 0xFF3C0828; // behind bars
+constexpr uint32_t CHOSEN = 0x90AA22AA; // behind the chosen line
 
 enum class Align { LEFT, CENTER, RIGHT };
 enum class Icon { LIFE, LIFE_GONE, BOMB, BOMB_GONE, POINTER };
@@ -22,7 +23,7 @@ enum class Icon { LIFE, LIFE_GONE, BOMB, BOMB_GONE, POINTER };
 void rect(int x, int y, int w, int h, uint32_t color);
 void gradient(int x, int y, int w, int h, uint32_t top, uint32_t bottom);
 
-// A dark box with a golden edge.
+// A dark box with a bright edge.
 void frame(int x, int y, int w, int h);
 
 int width(const Font &font, const char *text);
@@ -44,12 +45,24 @@ void number(
 );
 
 void icon(Icon icon, int x, int y);
+
+// The console's buttons. As in Japanese games, Circle confirms and Cross goes
+// back.
+enum class Button { CROSS, CIRCLE, DPAD, L, R, START };
+struct Hint {
+	Button button;
+	const char *label; // nullptr if the next button belongs to the same label
+};
+// Returns the width. [y] is the top of the capital letters.
+int hints(int x, int y, const Hint *hints, int count, Align align = Align::LEFT);
+
+// The original's own symbol for music, 16x16.
+void music_note(int x, int y);
 void effect(
 	EffectPicture picture, float x, float y, float size, uint32_t color, bool light
 );
 
 void panel(int x);
-void menu_background(int width);
 void logo(int x, int y, uint32_t color);
 
 // One of the game's full-screen pictures, at [scale] times its size.

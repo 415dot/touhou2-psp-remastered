@@ -9,12 +9,12 @@
 #include "paint.hpp"
 
 using paint::Align;
+using paint::Button;
 
 namespace {
 
 constexpr int MAIN_ITEMS = 4;
 constexpr int SETTINGS = 6;
-constexpr int MENU_W = 170;
 
 int wrapped(int value, int count) {
 	return ((value + count) % count);
@@ -22,16 +22,16 @@ int wrapped(int value, int count) {
 
 void item(int x, int y, int w, bool selected, const char *text, uint32_t color) {
 	if (selected) {
-		paint::rect(x, (y - 6), w, 24, 0x80202CBE);
-		paint::rect(x, (y - 6), w, 1, 0xFF5CB2DE);
-		paint::rect(x, (y + 17), w, 1, 0xFF5CB2DE);
+		paint::rect(x, (y - 6), w, 24, paint::CHOSEN);
+		paint::rect(x, (y - 6), w, 1, paint::EDGE);
+		paint::rect(x, (y + 17), w, 1, paint::EDGE);
 		paint::icon(paint::Icon::POINTER, (x + 4), (y - 2));
 	}
 	paint::outlined(FONT_MEDIUM, (x + 26), y, color, text);
 }
 
-void hint(const char *text) {
-	paint::text(FONT_SMALL, 14, 255, paint::DIM, text);
+template <int COUNT> void hints(const paint::Hint (&list)[COUNT]) {
+	paint::hints(10, 256, list, COUNT);
 }
 
 }
@@ -70,8 +70,8 @@ Title::Action Title::change_setting(int by) {
 
 Title::Action Title::update(uint32_t pressed) {
 	frame++;
-	const bool confirmed = (pressed & (PSP_CTRL_CROSS | PSP_CTRL_START));
-	const bool back = (pressed & PSP_CTRL_CIRCLE);
+	const bool confirmed = (pressed & (PSP_CTRL_CIRCLE | PSP_CTRL_START));
+	const bool back = (pressed & PSP_CTRL_CROSS);
 	const int vertical = (
 		((pressed & PSP_CTRL_DOWN) != 0) - ((pressed & PSP_CTRL_UP) != 0)
 	);
@@ -144,43 +144,46 @@ void Title::draw_main() const {
 	static constexpr const char *ITEMS[MAIN_ITEMS] = {
 		"Start", "High scores", "Settings", "Quit"
 	};
+	static constexpr paint::Hint CHOOSE[] = { { Button::CIRCLE, "Choose" } };
+	static constexpr paint::Hint PLAY[] = {
+		{ Button::CIRCLE, "Play" }, { Button::CROSS, "Back" }
+	};
+	// Like in the original: yellow in the middle, and white for the chosen line.
 	const bool ranks = (page == Page::RANK);
-	const int left = ((MENU_W - 150) / 2);
 	for (int i = 0; i < 4; i++) {
-		const bool selected = (i == selection);
-		uint32_t color = (selected ? paint::GOLD : paint::WHITE);
-		if (ranks) {
-			color = (selected ? hud::rank_color(Rank(i)) : paint::DIM);
-		}
-		item(
-			left, (118 + (i * 30)), 150, selected,
-			(ranks ? hud::rank_name(Rank(i)) : ITEMS[i]), color
+		paint::outlined(
+			FONT_MEDIUM, (layout::SCREEN_W / 2), (158 + (i * 22)),
+			((i == selection) ? paint::WHITE : paint::YELLOW),
+			(ranks ? hud::rank_name(Rank(i)) : ITEMS[i]), Align::CENTER
 		);
 	}
-	hint(ranks ? "Cross: play   Circle: back" : "Cross: choose");
+	if (ranks) {
+		hints(PLAY);
+	} else {
+		hints(CHOOSE);
+	}
 }
 
 void Title::draw_scores() const {
-	constexpr int TOP = 100;
+	constexpr int TOP = 94;
 	constexpr int ROW = 28;
-	paint::menu_background(layout::SCREEN_W);
-	paint::outlined(FONT_LARGE, 24, 38, paint::GOLD, "High scores");
+	paint::outlined(FONT_LARGE, 24, 28, paint::YELLOW, "High scores");
 	char line[32];
 	std::snprintf(line, sizeof(line), "<  %s  >", hud::rank_name(Rank(rank)));
 	paint::outlined(
-		FONT_MEDIUM, (layout::SCREEN_W - 24), 46, hud::rank_color(Rank(rank)), line,
+		FONT_MEDIUM, (layout::SCREEN_W - 24), 36, hud::rank_color(Rank(rank)), line,
 		Align::RIGHT
 	);
-	paint::frame(16, 76, (layout::SCREEN_W - 32), 166);
+	paint::frame(16, 70, (layout::SCREEN_W - 32), 166);
 	for (int i = 0; i < save::SCORES; i++) {
 		const save::Score &s = saved.scores[rank][i];
 		const int y = (TOP - 8 + (i * ROW));
 		const bool fresh = (i == new_place);
 		if (fresh) {
-			paint::rect(22, (y - 7), (layout::SCREEN_W - 44), 26, 0x80202CBE);
+			paint::rect(22, (y - 7), (layout::SCREEN_W - 44), 26, paint::CHOSEN);
 		}
-		const uint32_t color = (fresh ? paint::GOLD : paint::WHITE);
-		paint::number(FONT_MEDIUM, 46, y, paint::GOLD, (i + 1));
+		const uint32_t color = (fresh ? paint::YELLOW : paint::WHITE);
+		paint::number(FONT_MEDIUM, 46, y, paint::YELLOW, (i + 1));
 		if (!s.score) {
 			paint::text(FONT_MEDIUM, 74, y, paint::DIM, "-");
 			continue;
@@ -201,7 +204,10 @@ void Title::draw_scores() const {
 			);
 		}
 	}
-	hint("Left and right: difficulty   Circle: back");
+	static constexpr paint::Hint HINTS[] = {
+		{ Button::DPAD, "Difficulty" }, { Button::CROSS, "Back" }
+	};
+	hints(HINTS);
 }
 
 void Title::draw_settings() const {
@@ -211,13 +217,12 @@ void Title::draw_settings() const {
 	};
 	static constexpr const char *EFFECTS[3] = { "Automatic", "Full", "Reduced" };
 	const save::Settings &s = saved.settings;
-	paint::menu_background(layout::SCREEN_W);
-	paint::outlined(FONT_LARGE, 24, 38, paint::GOLD, "Settings");
+	paint::outlined(FONT_LARGE, 24, 28, paint::YELLOW, "Settings");
 	for (int i = 0; i < SETTINGS; i++) {
-		const int y = (84 + (i * 28));
+		const int y = (78 + (i * 28));
 		const bool selected = (i == selection);
 		item(
-			20, y, 330, selected, LABELS[i], (selected ? paint::GOLD : paint::WHITE)
+			20, y, 330, selected, LABELS[i], (selected ? paint::YELLOW : paint::WHITE)
 		);
 		constexpr int VALUE = 200;
 		if (i < 2) {
@@ -226,7 +231,7 @@ void Title::draw_settings() const {
 				const int h = (3 + bar);
 				paint::rect(
 					(VALUE + (bar * 11)), (y + 12 - h), 8, h,
-					((bar < volume) ? 0xFF7ED2FF : 0xFF401C50)
+					((bar < volume) ? paint::YELLOW : 0xFF5C2048)
 				);
 			}
 			paint::number(FONT_SMALL, 342, (y + 2), paint::DIM, volume);
@@ -238,36 +243,36 @@ void Title::draw_settings() const {
 			paint::outlined(FONT_MEDIUM, VALUE, y, paint::WHITE, value);
 		}
 	}
-	hint("Left and right: change   Circle: back");
+	static constexpr paint::Hint HINTS[] = {
+		{ Button::DPAD, "Change" }, { Button::CROSS, "Back" }
+	};
+	hints(HINTS);
 }
 
 void Title::draw(const data_file::Picture &picture) {
-	if (page == Page::SCORES) {
-		draw_scores();
-		return;
-	}
-	if (page == Page::SETTINGS) {
-		draw_settings();
-		return;
-	}
-	// The picture fills the screen's width and moves aside for the menu.
-	paint::picture(picture, 100, -14, 0.75f);
+	// Fills the screen's width. The parts above and below don't fit.
+	paint::picture(picture, 0, -8, 0.75f);
 	// Sparkles drift over it.
 	for (int i = 0; i < 14; i++) {
 		const unsigned int n = (frame + (i * 137));
 		const int age = (n % 240);
 		const int round = ((n / 240) + (i * 31));
-		const int x = (MENU_W + ((round * 97) % 300));
+		const int x = ((round * 97) % layout::SCREEN_W);
 		const int y = (((round * 53) % 200) + ((age * 40) / 240));
 		const int light = ((age < 120) ? age : (240 - age));
 		paint::effect(
 			EFFECT_STAR, x, y, (10 + (i % 3) * 5), rgba(0xFFE8F8, (light * 2)), true
 		);
 	}
-	paint::menu_background(MENU_W);
-	paint::rect(MENU_W, 0, 1, layout::SCREEN_H, 0xFF100418);
-	paint::rect((MENU_W + 1), 0, 2, layout::SCREEN_H, 0xFF5CB2DE);
-	paint::gradient(MENU_W + 3, 0, 1, layout::SCREEN_H, 0xFF100418, 0xFF100418);
-	paint::logo(6, 32, 0xFFFFFFFF);
+	if ((page == Page::SCORES) || (page == Page::SETTINGS)) {
+		paint::rect(0, 0, layout::SCREEN_W, layout::SCREEN_H, 0xC8300818);
+		if (page == Page::SCORES) {
+			draw_scores();
+		} else {
+			draw_settings();
+		}
+		return;
+	}
+	paint::logo(116, 3, 0xFFFFFFFF);
 	draw_main();
 }

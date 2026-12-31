@@ -13,7 +13,6 @@ EMBED("effects", ASSETS_DIR "/effects.bin");
 EMBED("fonts", ASSETS_DIR "/fonts.bin");
 EMBED("icons", ASSETS_DIR "/icons.bin");
 EMBED("panel", ASSETS_DIR "/panel.bin");
-EMBED("menu", ASSETS_DIR "/menu.bin");
 #ifdef LOGO_FILE
 EMBED("logo", LOGO_FILE);
 #endif

@@ -4,6 +4,7 @@
 #include <cstring>
 
 #include <pspgu.h>
+#include <pspkernel.h>
 
 #include "assets.hpp"
 #include "layout.hpp"
@@ -184,14 +185,13 @@ void paint::gradient(
 }
 
 void paint::frame(int x, int y, int w, int h) {
-	constexpr uint32_t EDGE = 0xFF5CB2DE;
-	gradient(x, y, w, h, 0xE6180A3C, 0xE610061C);
+	gradient(x, y, w, h, 0xE8501438, 0xE8280818);
 	rect(x, y, w, 1, EDGE);
 	rect(x, (y + h - 1), w, 1, EDGE);
 	rect(x, y, 1, h, EDGE);
 	rect((x + w - 1), y, 1, h, EDGE);
-	rect((x + 3), (y + 3), (w - 6), 1, 0x605CB2DE);
-	rect((x + 3), (y + h - 4), (w - 6), 1, 0x605CB2DE);
+	rect((x + 3), (y + 3), (w - 6), 1, ((EDGE & 0xFFFFFF) | 0x60000000));
+	rect((x + 3), (y + h - 4), (w - 6), 1, ((EDGE & 0xFFFFFF) | 0x60000000));
 }
 
 int paint::width(const Font &font, const char *text) {
@@ -217,7 +217,7 @@ void paint::outlined(
 	};
 	const int left = start(font, x, text, align, length);
 	letters(
-		font, left, y, 0xD0100418, text, length, AROUND,
+		font, left, y, 0xE0000000, text, length, AROUND,
 		(sizeof(AROUND) / sizeof(AROUND[0])), false
 	);
 	letters(font, left, y, color, text, length, PLACE, 1, false);
@@ -239,6 +239,75 @@ void paint::icon(Icon icon, int x, int y) {
 	colors_32bit(
 		assets::ICONS, 128, 64, (int(icon) * 16), 0, 16, 16, x, y, 0xFFFFFFFF
 	);
+}
+
+int paint::hints(int x, int y, const Hint *hints, int count, Align align) {
+	struct Cell { uint8_t u, w; };
+	static constexpr Cell CELLS[] = {
+		{ 0, 16 }, { 16, 16 }, { 32, 16 }, { 48, 19 }, { 68, 19 }, { 88, 36 }
+	};
+	constexpr int LABEL_GAP = 3;
+	constexpr int HINT_GAP = 12;
+	int total = 0;
+	for (int i = 0; i < count; i++) {
+		total += CELLS[int(hints[i].button)].w;
+		if (hints[i].label) {
+			total += (LABEL_GAP + width(FONT_SMALL, hints[i].label));
+			total += ((i < (count - 1)) ? HINT_GAP : 0);
+		}
+	}
+	x -= ((align == Align::CENTER) ? (total / 2) : (align == Align::RIGHT) ? total : 0);
+	for (int i = 0; i < count; i++) {
+		const Cell &cell = CELLS[int(hints[i].button)];
+		colors_32bit(
+			assets::ICONS, 128, 64, cell.u, 16, cell.w, 16, x, (y - 4), 0xFFFFFFFF
+		);
+		x += cell.w;
+		if (hints[i].label) {
+			x += LABEL_GAP;
+			outlined(FONT_SMALL, x, y, WHITE, hints[i].label);
+			x += (width(FONT_SMALL, hints[i].label) + HINT_GAP);
+		}
+	}
+	return total;
+}
+
+void paint::music_note(int x, int y) {
+	constexpr int NOTE = 0xD8;
+	static unsigned int __attribute__((aligned(64))) colors[16];
+	const auto *font = data_file::sheet("font");
+	if (!font || (font->count <= NOTE)) {
+		return;
+	}
+	if (!colors[1]) {
+		for (int i = 1; i < 16; i++) {
+			colors[i] = 0xFFFFFFFF;
+		}
+		sceKernelDcacheWritebackRange(colors, sizeof(colors));
+	}
+	const short u = ((NOTE % font->columns) * font->cell_w);
+	const short top = ((NOTE / font->columns) * font->cell_h);
+	auto *v = vertices<TextureVertex>(4);
+	for (int i = 0; i < 2; i++) {
+		const uint32_t color = (i ? YELLOW : 0xFF000000);
+		const short left = (x + 1 - i);
+		const short y_top = (y + 1 - i);
+		v[(i * 2) + 0] = { u, top, color, left, y_top, 0, 0 };
+		v[(i * 2) + 1] = {
+			short(u + 16), short(top + 16), color, short(left + 16),
+			short(y_top + 16), 0, 0
+		};
+	}
+	blend_on();
+	sceGuEnable(GU_TEXTURE_2D);
+	sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
+	sceGuClutLoad(2, colors);
+	sceGuTexMode(GU_PSM_T4, 0, 0, GU_TRUE);
+	sceGuTexImage(0, 256, 256, data_file::SHEET_W, font->pixels());
+	sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+	sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+	sceGuDrawArray(GU_SPRITES, TEXTURE_FORMAT, 4, nullptr, v);
+	blend_off();
 }
 
 void paint::effect(
@@ -266,15 +335,11 @@ void paint::panel(int x) {
 	colors_256(assets::PANEL, 256, x, (layout::SCREEN_W - x));
 }
 
-void paint::menu_background(int width) {
-	colors_256(assets::MENU, 512, 0, width);
-}
-
 void paint::logo(int x, int y, uint32_t color) {
 	if (assets::LOGO) {
 		colors_32bit(assets::LOGO, 256, 64, 0, 0, 256, 64, x, y, color);
 	} else {
-		outlined(FONT_LARGE, (x + 8), (y + 10), GOLD, "Touhou 2");
+		outlined(FONT_LARGE, (x + 8), (y + 10), YELLOW, "Touhou 2");
 		outlined(FONT_SMALL, (x + 8), (y + 44), WHITE, "Story of Eastern Wonderland");
 	}
 }

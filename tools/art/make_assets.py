@@ -1,4 +1,4 @@
-"""Draws the port's own textures: effects, letters and the shrine-style HUD.
+"""Draws the port's own textures: effects, letters and the HUD.
 
 Needs Pillow and numpy, and the two fonts named below (both SIL OFL 1.1). The
 results in port/assets are part of the repository, so this only has to run
@@ -18,6 +18,7 @@ OUT = Path(__file__).resolve().parents[2] / "port" / "assets"
 SCALE = 4  # shapes are drawn larger and then scaled down
 
 GOLD = (222, 178, 92)
+EDGE = (214, 130, 236)
 PAPER = (246, 236, 212)
 RED = (190, 32, 44)
 
@@ -192,113 +193,43 @@ def write_colors(name, image):
     image.save(PREVIEW / name.replace(".bin", ".png"))
 
 
-def lacquer(w, h, top, bottom):
-    """A dark gradient with a faint pattern of waves."""
-    s = SCALE
-    ramp = np.linspace(0, 1, h * s)[:, None, None]
-    pixels = np.array(top) * (1 - ramp) + np.array(bottom) * ramp
-    image = Image.fromarray(np.broadcast_to(pixels, (h * s, w * s, 3)).astype(np.uint8))
-    waves = Image.new("L", image.size)
-    d = ImageDraw.Draw(waves)
-    r = 12 * s
-    for row in range(-1, h * s // (r // 2) + 3):
-        for column in range(-1, w * s // (2 * r) + 2):
-            cx = column * 2 * r + (r if row & 1 else 0)
-            cy = row * r // 2
-            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=0)
-            for ring in (1, 0.72, 0.44):
-                e = r * ring
-                d.ellipse((cx - e, cy - e, cx + e, cy + e), outline=26, width=s)
-    image.paste(Image.new("RGB", image.size, GOLD), (0, 0), waves)
-    return image
-
-
-def shide(d, x, y, s, flip):
-    """A folded paper streamer. [x], [y] is where it hangs."""
-    w, step, slant = 7 * s, 8 * s, 3 * s
-    side = -1 if flip else 1
-    for i in range(3):
-        left = x + side * i * 4 * s
-        top = y + i * step
-        points = [
-            (left, top), (left + side * w, top + slant),
-            (left + side * w, top + slant + step), (left, top + step),
-        ]
-        d.polygon([(px + s, py + s) for px, py in points], fill=(20, 4, 8))
-        d.polygon(points, fill=(255, 252, 244) if i % 2 == 0 else (222, 214, 204))
-
-
-def rope(d, width, y, s):
-    thick = 9 * s
-    d.rectangle((0, y + thick * 0.7, width, y + thick * 1.25), fill=(20, 4, 8))
-    for x in range(-thick, width + thick, 6 * s):
-        d.polygon([
-            (x, y + thick), (x + 5 * s, y + thick), (x + 11 * s, y), (x + 6 * s, y)
-        ], fill=(226, 200, 142))
-        d.line([(x + 5 * s, y + thick), (x + 11 * s, y)], fill=(140, 104, 58), width=s)
-
-
-def slip(image, box, s):
-    """A paper charm that a number is written on."""
-    left, top, right, bottom = (v * s for v in box)
-    shadow = Image.new("L", image.size)
-    ImageDraw.Draw(shadow).rectangle((left + 2 * s, top + 2 * s, right + 2 * s, bottom + 2 * s), fill=150)
-    image.paste((10, 2, 6), (0, 0), shadow.filter(ImageFilter.GaussianBlur(2 * s)))
-    d = ImageDraw.Draw(image)
-    d.rectangle((left, top, right, bottom), fill=PAPER)
-    d.rectangle((left + 2 * s, top + 2 * s, right - 2 * s, bottom - 2 * s), outline=RED, width=s)
-    d.rectangle((left, top, left + 5 * s, bottom), fill=RED)
-
-
-def torii(d, cx, bottom, size, color, s):
-    """A shrine gate, [size] pixels wide."""
-    u = size * s / 20
-    cx, bottom = cx * s, bottom * s
-    d.polygon([  # roof beam with raised ends
-        (cx - 11 * u, bottom - 17 * u), (cx + 11 * u, bottom - 17 * u),
-        (cx + 10 * u, bottom - 14.6 * u), (cx - 10 * u, bottom - 14.6 * u),
-    ], fill=color)
-    d.rectangle((cx - 8.4 * u, bottom - 11.6 * u, cx + 8.4 * u, bottom - 10.2 * u), fill=color)
-    d.rectangle((cx - 0.9 * u, bottom - 14.6 * u, cx + 0.9 * u, bottom - 11.6 * u), fill=color)
-    for side in (-1, 1):
-        d.polygon([
-            (cx + side * 5.2 * u, bottom - 14.6 * u), (cx + side * 6.7 * u, bottom - 14.6 * u),
-            (cx + side * 7.7 * u, bottom), (cx + side * 5.9 * u, bottom),
-        ], fill=color)
-
-
 def panel():
+    """Purple like the original's title picture, with its stars and orbit."""
     s = SCALE
-    image = lacquer(196, 272, (96, 16, 28), (30, 8, 22))
+    w, h = 196, 272
+    y, x = np.mgrid[0:h * s, 0:w * s] / s
+    ramp = np.clip((x * 0.5 + y) / 370, 0, 1)[:, :, None]
+    # Broad diagonal bands, as the original has them.
+    ramp = np.clip(ramp + 0.035 * np.sin((x * 0.5 + y) / 11)[:, :, None], 0, 1)
+    pixels = np.array((40, 10, 58)) * (1 - ramp) + np.array((104, 26, 116)) * ramp
+    image = Image.fromarray(pixels.astype(np.uint8))
     d = ImageDraw.Draw(image)
-    torii(d, 98, 276, 74, (112, 24, 34), s)
-    d.rectangle((0, 0, 1 * s, 272 * s), fill=(18, 4, 10))
-    d.rectangle((2 * s, 0, 4 * s - 1, 272 * s), fill=GOLD)
-    d.rectangle((6 * s, 0, 7 * s - 1, 272 * s), fill=(150, 108, 52))
-    for i, x in enumerate((38, 82, 126, 170)):
-        shide(d, x * s, 12 * s, s, i & 1)
-    rope(d, 196 * s, 4 * s, s)
-    slip(image, (16, 42, 186, 76), s)
-    slip(image, (16, 84, 186, 118), s)
+    d.ellipse((46 * s, 196 * s, 150 * s, 300 * s), fill=(18, 4, 28))
+    orbit = Image.new("L", image.size)
+    ImageDraw.Draw(orbit).ellipse((6 * s, 214 * s, 190 * s, 262 * s), outline=150, width=s // 2)
+    orbit = orbit.rotate(14, Image.BICUBIC, center=(98 * s, 238 * s))
+    image.paste((226, 200, 255), (0, 0), orbit)
+    d = ImageDraw.Draw(image)
+    for cx, cy, r in ((30, 222, 4), (74, 214, 2.5), (120, 236, 3.5), (166, 208, 5), (92, 252, 3), (178, 246, 2.5)):
+        cx, cy, r = cx * s, cy * s, r * s
+        e = r / 5
+        d.polygon([
+            (cx, cy - r), (cx + e, cy - e), (cx + r, cy), (cx + e, cy + e),
+            (cx, cy + r), (cx - e, cy + e), (cx - r, cy), (cx - e, cy - e),
+        ], fill=(236, 226, 255))
+    d.rectangle((0, 0, s, h * s), fill=(14, 2, 22))
+    d.rectangle((2 * s, 0, 4 * s - 1, h * s), fill=EDGE)
+    d.rectangle((6 * s, 0, 7 * s - 1, h * s), fill=(130, 60, 150))
+    for top in (42, 84):
+        d.rectangle((16 * s, top * s, 186 * s, (top + 34) * s), fill=(24, 4, 36))
+        d.rectangle((16 * s, top * s, 186 * s, (top + 34) * s), outline=(150, 80, 176), width=s)
+        d.rectangle((16 * s, top * s, 19 * s, (top + 34) * s), fill=EDGE)
     write_colors("panel.bin", down(image))
-
-
-def menu():
-    """The left part of the title screen and the background of its pages."""
-    s = SCALE
-    image = lacquer(480, 272, (104, 18, 30), (26, 8, 24))
-    d = ImageDraw.Draw(image)
-    torii(d, 392, 282, 190, (124, 26, 36), s)
-    for i in range(11):
-        shide(d, (20 + i * 44) * s, 12 * s, s, i & 1)
-    rope(d, 480 * s, 4 * s, s)
-    d.rectangle((0, 268 * s, 480 * s, 269 * s), fill=GOLD)
-    write_colors("menu.bin", down(image))
 
 
 # Small colour pictures with see-through edges, 128x64.
 
-def icons():
+def icons(inter):
     s = SCALE * 2
     image = Image.new("RGBA", (128 * s, 64 * s))
     d = ImageDraw.Draw(image)
@@ -333,6 +264,31 @@ def icons():
     charm(48, (0, 0, 0, 90), (0, 0, 0, 60), dim)
     # A frame corner and the pointer beside menu entries.
     d.polygon([(66 * s, 2 * s), (78 * s, 8 * s), (66 * s, 14 * s), (69 * s, 8 * s)], fill=GOLD + (255,))
+
+    # The console's buttons, in the second row.
+    body, rim = (30, 30, 38, 255), (176, 176, 190, 255)
+    row = 16 * s
+    line = round(1.7 * s)
+    for x in (0, 16):
+        d.ellipse(((x + 1) * s, row + s, (x + 15) * s, row + 15 * s), fill=body, outline=rim, width=s)
+    for x0, x1 in ((5.2, 10.8), (10.8, 5.2)):
+        d.line([(x0 * s, row + 5.2 * s), (x1 * s, row + 10.8 * s)], fill=(140, 180, 255, 255), width=line)
+    d.ellipse((20.6 * s, row + 4.6 * s, 27.4 * s, row + 11.4 * s), outline=(255, 96, 112, 255), width=line)
+    # Direction pad with left and right lit.
+    for grow, color in ((1, rim), (0, body)):
+        g = grow * s
+        d.rectangle((37.5 * s - g, row + 2 * s - g, 42.5 * s + g, row + 14 * s + g), fill=color)
+        d.rectangle((34 * s - g, row + 5.5 * s - g, 46 * s + g, row + 10.5 * s + g), fill=color)
+    white = (255, 255, 255, 255)
+    d.polygon([(35 * s, row + 8 * s), (38 * s, row + 6 * s), (38 * s, row + 10 * s)], fill=white)
+    d.polygon([(45 * s, row + 8 * s), (42 * s, row + 6 * s), (42 * s, row + 10 * s)], fill=white)
+    letters = ImageFont.truetype(inter, 9 * s)
+    letters.set_variation_by_axes([14, 700])
+    for x, w, name in ((48, 19, "L"), (68, 19, "R"), (88, 36, "START")):
+        box = ((x + 1) * s, row + 2 * s, (x + w - 1) * s, row + 14 * s)
+        d.rounded_rectangle(box, radius=(6 if w > 20 else 3) * s, fill=body, outline=rim, width=s)
+        font = letters if w < 20 else ImageFont.truetype(inter, 8 * s)
+        d.text(((x + w / 2) * s, row + 8 * s), name, white, font, "mm")
     small = image.resize((128, 64), Image.LANCZOS)
     pixels = np.asarray(small).copy()
     write("icons.bin", swizzle(pixels.reshape(64, 128 * 4)))
@@ -345,5 +301,4 @@ if __name__ == "__main__":
     effects()
     fonts(sys.argv[1], sys.argv[2])
     panel()
-    menu()
-    icons()
+    icons(sys.argv[2])

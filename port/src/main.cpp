@@ -31,7 +31,7 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 9;
+constexpr int BUILD = 10;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
 constexpr unsigned int RED = 0xFF4040FF;
@@ -324,7 +324,7 @@ int main() {
 		const uint32_t buttons = input_read();
 		const uint32_t pressed = (buttons & ~buttons_before);
 		buttons_before = buttons;
-		const bool confirmed = (pressed & (PSP_CTRL_START | PSP_CTRL_CROSS));
+		const bool confirmed = (pressed & (PSP_CTRL_START | PSP_CTRL_CIRCLE));
 		const int moved = (
 			((pressed & PSP_CTRL_DOWN) != 0) - ((pressed & PSP_CTRL_UP) != 0)
 		);
@@ -357,7 +357,10 @@ int main() {
 		} else if (scene == Scene::STAGE) {
 			if (menu.paused) {
 				choose(hud::PAUSE_ITEMS);
-				if ((pressed & PSP_CTRL_START) || (confirmed && !menu.selection)) {
+				if (
+					(pressed & (PSP_CTRL_START | PSP_CTRL_CROSS)) ||
+					(confirmed && !menu.selection)
+				) {
 					menu.paused = false;
 				} else if (confirmed && (menu.selection == 1)) {
 					keep_score();

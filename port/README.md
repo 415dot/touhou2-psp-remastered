@@ -32,7 +32,8 @@ Stage 1 on every difficulty.
 1. Copy the `dist/TH02PSP` folder to `PSP/GAME/` on the Memory Stick.
 2. Start "Touhou 2: Story of Eastern Wonderland" from the Game menu. Custom firmware is required.
 3. In Settings, turn "Speed numbers" on. Then choose Start and a difficulty.
-4. Move with the D-pad or the stick. Cross shoots, Circle bombs, L or R slows down, Start pauses.
+4. Move with the D-pad or the stick. Circle shoots, Cross bombs, L or R slows down, Start pauses. In
+   menus Circle confirms and Cross goes back.
 5. During the fight with Rika and during a bomb, note the small numbers at the bottom right.
 6. "Quit" on the title screen or HOME leaves the program.
 

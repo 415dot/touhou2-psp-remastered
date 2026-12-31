@@ -11,7 +11,7 @@ history under the tag `build-8`.
 | Speed | The game runs at 56.4 fps ([ADR 2](adr/0002-run-at-original-speed.md)), shown at 60 fps with positions in between ([ADR 4](adr/0004-one-modern-version.md)) |
 | Gameplay screen | Playfield at 284x272 with a side panel beside it |
 | Menu and ending pictures | Whole picture at 435x272 with side bars |
-| Controls | D-pad or stick moves, Cross shoots, Circle bombs, L or R slows down, Start pauses |
+| Controls | D-pad or stick moves, Circle shoots, Cross bombs, L or R slows down, Start pauses. In menus Circle confirms and Cross goes back, as on Japanese consoles |
 | Main target | PSP-2000, 3000 or Go. The user has one for testing |
 | PSP-1000 | Stay within 32 MB and check in PPSSPP. Release notes say it is untested on hardware |
 | Audience | Public release; players bring their own game ([ADR 3](adr/0003-ship-no-game-data.md)) |
@@ -36,7 +36,10 @@ history under the tag `build-8`.
 | Pictures | The original's art, with new effects drawn by code |
 | Effects | Glowing bullets, magic circles, a boss health bar, smooth explosions, see-through bombs, gentle shake |
 | Effect strength | Clear first: effects stay behind bullets and never hide them |
-| Style | Shrine: red, white, gold, paper charms, yin-yang, letters that are easy to read |
+| Style | The original's title colours everywhere: purple, yellow, white for the chosen line. The main menu keeps the original's layout. This replaced a red shrine style (tag `build-9`) |
+| Button help | Pictures of the console's buttons, never their names |
+| Music notice | The original's own note symbol in yellow, with the title in white, in the original's place |
+| XMB | Cover art and logo on plain white, like the paper it was drawn on |
 | Music | The original's notes and instruments, with gentle stereo and echo added by the converter |
 | Saved | The five best scores of each difficulty, and settings, in `TH02.SAV` |
 | Slow consoles | If 60 fps can't be held, effects are reduced first. The game's speed never changes |
