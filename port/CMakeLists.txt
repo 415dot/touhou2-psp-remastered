@@ -25,18 +25,23 @@ set(ASSETS ${CMAKE_SOURCE_DIR}/assets)
 file(GLOB ASSET_FILES CONFIGURE_DEPENDS ${ASSETS}/*.bin)
 target_compile_definitions(th02_psp PRIVATE ASSETS_DIR="${ASSETS}")
 
-# The logo, icon and background show Team Shanghai Alice's work, so they are not
-# part of the repository. See tools/art/make_art.py.
+# The logo, icon, background and music are Team Shanghai Alice's work, so they are
+# not part of the repository. See tools/art/make_art.py and make_music.py.
 set(ART ${CMAKE_SOURCE_DIR}/art)
 set(ICON NULL)
 set(BACKGROUND NULL)
-if(EXISTS ${ART}/logo.bin)
-	target_compile_definitions(th02_psp PRIVATE LOGO_FILE="${ART}/logo.bin")
-	list(APPEND ASSET_FILES ${ART}/logo.bin)
+set(MUSIC NULL)
+if(EXISTS ${ART}/logo.bin AND EXISTS ${ART}/panel_logo.bin)
+	target_compile_definitions(th02_psp PRIVATE LOGO_FILE="${ART}/logo.bin"
+		PANEL_LOGO_FILE="${ART}/panel_logo.bin")
+	list(APPEND ASSET_FILES ${ART}/logo.bin ${ART}/panel_logo.bin)
 endif()
 if(EXISTS ${ART}/ICON0.PNG AND EXISTS ${ART}/PIC1.PNG)
 	set(ICON ${ART}/ICON0.PNG)
 	set(BACKGROUND ${ART}/PIC1.PNG)
+endif()
+if(EXISTS ${ART}/SND0.AT3)
+	set(MUSIC ${ART}/SND0.AT3)
 endif()
 set_source_files_properties(src/assets.cpp PROPERTIES OBJECT_DEPENDS "${ASSET_FILES}")
 
@@ -45,5 +50,6 @@ create_pbp_file(
 	ICON_PATH ${ICON}
 	BACKGROUND_PATH ${BACKGROUND}
 	PREVIEW_PATH NULL
+	MUSIC_PATH ${MUSIC}
 	TITLE "Touhou 2: Story of Eastern Wonderland"
 )

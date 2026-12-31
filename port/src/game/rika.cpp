@@ -141,8 +141,8 @@ bool World::rika_update() {
 		return rika_explode();
 	}
 	rika_move();
-	boss_draw_circle((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
 	draw.moving(((boss.x - boss.x_before) * 16), 0);
+	boss_draw_circle((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
 	boss.x_before = boss.x;
 	const int damage = hits(boss.x, RIKA_TOP, RIKA_W, RIKA_H);
 	if (damage) {

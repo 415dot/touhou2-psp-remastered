@@ -13,18 +13,13 @@ namespace paint {
 constexpr uint32_t WHITE = 0xFFF4FAFF;
 constexpr uint32_t YELLOW = 0xFF50F0FF;
 constexpr uint32_t DIM = 0xFFDCB4CC;
-constexpr uint32_t EDGE = 0xFFEC82D6;
-constexpr uint32_t FIELD = 0xFF3C0828; // behind bars
-constexpr uint32_t CHOSEN = 0x90AA22AA; // behind the chosen line
+constexpr uint32_t FADED = 0xFFAC80A8; // lines that are not chosen
+constexpr uint32_t VEIL = 0xB4180410; // over the game, behind text
 
 enum class Align { LEFT, CENTER, RIGHT };
-enum class Icon { LIFE, LIFE_GONE, BOMB, BOMB_GONE, POINTER };
+enum class Icon { LIFE, LIFE_GONE, BOMB, BOMB_GONE };
 
 void rect(int x, int y, int w, int h, uint32_t color);
-void gradient(int x, int y, int w, int h, uint32_t top, uint32_t bottom);
-
-// A dark box with a bright edge.
-void frame(int x, int y, int w, int h);
 
 int width(const Font &font, const char *text);
 
@@ -39,9 +34,9 @@ void outlined(
 	Align align = Align::LEFT, int length = 1000
 );
 // All digits are equally wide, so that changing numbers don't tremble. [right]
-// is where the number ends. Has at least [digits] digits.
+// is where the number ends.
 void number(
-	const Font &font, int right, int y, uint32_t color, long value, int digits = 1
+	const Font &font, int right, int y, uint32_t color, long value
 );
 
 void icon(Icon icon, int x, int y);
@@ -64,6 +59,7 @@ void effect(
 
 void panel(int x);
 void logo(int x, int y, uint32_t color);
+void panel_logo(int x, int y);
 
 // One of the game's full-screen pictures, at [scale] times its size.
 void picture(const data_file::Picture &picture, float x, float y, float scale);

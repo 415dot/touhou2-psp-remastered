@@ -8,7 +8,8 @@
 /port/build/
 /port/dist/
 /tools/ppsspp/
+/tools/atracdenc/
 __pycache__/
 
-# The logo and cover art belong to Team Shanghai Alice.
+# The logo, cover art and music belong to Team Shanghai Alice.
 /port/art/

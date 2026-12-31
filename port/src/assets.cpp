@@ -15,6 +15,7 @@ EMBED("icons", ASSETS_DIR "/icons.bin");
 EMBED("panel", ASSETS_DIR "/panel.bin");
 #ifdef LOGO_FILE
 EMBED("logo", LOGO_FILE);
+EMBED("panel_logo", PANEL_LOGO_FILE);
 #endif
 
 namespace assets {
@@ -22,8 +23,11 @@ namespace assets {
 #ifdef LOGO_FILE
 extern const uint8_t LOGO_PIXELS[] asm("asset_logo");
 const uint8_t *const LOGO = LOGO_PIXELS;
+extern const uint8_t PANEL_LOGO_PIXELS[] asm("asset_panel_logo");
+const uint8_t *const PANEL_LOGO = PANEL_LOGO_PIXELS;
 #else
 const uint8_t *const LOGO = nullptr;
+const uint8_t *const PANEL_LOGO = nullptr;
 #endif
 
 }

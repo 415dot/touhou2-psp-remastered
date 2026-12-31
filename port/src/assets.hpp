@@ -20,11 +20,13 @@ constexpr int PALETTE_BYTES = 1024;
 
 // The game's logo, 256x64 with 32 bits. nullptr if it was built without.
 extern const uint8_t *const LOGO;
+extern const uint8_t *const PANEL_LOGO; // smaller, for the panel
 
 struct Rect { uint8_t u, v, w, h; };
 constexpr Rect EFFECT_RECTS[EFFECT_PICTURES] = {
 	{ 0, 0, 64, 64 }, { 64, 0, 64, 64 }, { 128, 0, 32, 32 }, { 128, 32, 32, 32 },
 	{ 160, 0, 64, 16 }, { 0, 64, 128, 128 }, { 128, 64, 64, 64 },
+	{ 192, 64, 64, 64 }, { 128, 128, 64, 64 },
 };
 
 // Selects a texture of brightness values, which the vertices give a colour.

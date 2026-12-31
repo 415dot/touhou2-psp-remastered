@@ -5,7 +5,7 @@ and sound, on all four difficulties. It plays and looks like the later Touhou ga
 areas, glowing effects, new menus, saved high scores. Reimu has shot type A only.
 
 The game's own graphics and music come from `TH02.DAT`, which the [converter](../tools/converter/README.md) makes from your
-own copy of the game. The logo, icon and background in `art/` belong to Team Shanghai Alice and are not in the Git history.
+own copy of the game. The logo, icon, background and XMB music in `art/` belong to Team Shanghai Alice and are not in the Git history.
 Without that folder the program builds with a plain title.
 
 | Part | Where |
@@ -14,6 +14,7 @@ Without that folder the program builds with a plain title.
 | Drawing, input, sound and timing for the PSP | `src/` |
 | The port's own textures and lettering | `assets/`, made by `../tools/art/make_assets.py` |
 | Logo, icon and background | `art/`, made by `../tools/art/make_art.py` |
+| Music for the console's menu | `art/SND0.AT3`, made by `../tools/art/make_music.py` |
 | Tests that run on the PC | `tests/` |
 
 ## Build
@@ -57,11 +58,13 @@ Speed and memory numbers only count when they come from the real PSP.
 - Three optional Ubuntu packages (`libusb-0.1-4`, `libgpgme45`, `libarchive-tools`) are not installed, because an earlier
   Ubuntu package install was interrupted. Building works without them. `dpkg --configure -a` in Ubuntu should clear it.
 - PPSSPP v2.0.2 is in `tools/ppsspp`, from the official GitHub release with its checksum verified. It keeps its data in that folder.
+- atracdenc 0.2.3 is in `tools/atracdenc`, also from its official GitHub release with its checksum verified. It only makes the
+  XMB music and is not part of the PSP program.
 
 ## Credits
 
 - Game, art and music: Team Shanghai Alice (ZUN) and Amusement Makers. English text: xJeePx.
 - The game rules were translated with the help of [ReC98](https://github.com/nmlgc/ReC98).
 - Logo and cover art files: uploaded to [SteamGridDB](https://www.steamgriddb.com/game/34915) by Julia.
-- Lettering: Shippori Mincho and Inter, both under the SIL Open Font License 1.1 (https://openfontlicense.org).
+- Lettering: Shippori Mincho, and Inter on the button pictures, both under the SIL Open Font License 1.1 (https://openfontlicense.org).
 - The port's code was written with the help of AI.

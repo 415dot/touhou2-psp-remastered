@@ -2,7 +2,6 @@
 
 #include <cstdio>
 #include <cstring>
-#include <initializer_list>
 
 #include <pspgu.h>
 
@@ -17,6 +16,10 @@ namespace {
 constexpr int VIEW_W = int(layout::VIEW_W);
 constexpr int VIEW_CENTER = (VIEW_W / 2);
 constexpr int LEFT = layout::HUD_LEFT;
+// Of the empty space above the logo in its texture.
+constexpr int LOGO_EDGE = 5;
+constexpr uint32_t LABEL_COLOR = 0xFF80DCFF;
+constexpr int VALUE_RIGHT = (LEFT + 184);
 constexpr paint::Hint NEXT[] = { { paint::Button::CIRCLE, "Next" } };
 
 // The score's last digit counts continues, like in the original.
@@ -24,53 +27,27 @@ long shown_score(int32_t score, int continues) {
 	return ((long(score) * 10) + ((continues > 9) ? 9 : continues));
 }
 
-void icons(int y, const char *label, int count, int max, Icon full, Icon empty) {
-	paint::text(FONT_MEDIUM, (LEFT + 18), (y + 3), paint::YELLOW, label);
+void icons(int y, int count, int max, Icon full, Icon empty) {
 	for (int i = 0; i < max; i++) {
-		paint::icon(((i < count) ? full : empty), (LEFT + 84 + (i * 20)), y);
-	}
-}
-
-void boss_bar(const World &world) {
-	constexpr int X = 14;
-	constexpr int Y = 9;
-	constexpr int W = (VIEW_W - (2 * X));
-	constexpr int H = 5;
-	const Boss &boss = world.boss;
-	if (
-		!(world.boss_active || world.midboss_active) || (boss.circle_frame == 0) ||
-		boss.defeated
-	) {
-		return;
-	}
-	// Fills up while the circle appears.
-	const float grown = ((boss.circle_frame < 40) ? (boss.circle_frame / 40.0f) : 1);
-	const int filled = int(W * world.boss_health() * grown);
-	paint::rect((X - 2), (Y - 2), (W + 4), (H + 4), 0xC0000000);
-	paint::rect((X - 1), (Y - 1), (W + 2), (H + 2), paint::EDGE);
-	paint::rect(X, Y, W, H, paint::FIELD);
-	paint::gradient(X, Y, filled, H, 0xFFFFB0FF, 0xFFC828B8);
-	if (world.boss_active) {
-		// Where Rika changes her attack.
-		for (const int left : { 860, 1560 }) {
-			paint::rect((X + ((W * left) / 2260)), (Y - 1), 1, (H + 2), paint::YELLOW);
-		}
+		paint::icon(
+			((i < count) ? full : empty), (VALUE_RIGHT - 16 - ((max - 1 - i) * 18)),
+			(y - 2)
+		);
 	}
 }
 
 void menu(int y, const char *const *items, int count, int selection) {
 	for (int i = 0; i < count; i++) {
-		const bool selected = (i == selection);
-		const int top = (y + (i * 24));
-		if (selected) {
-			paint::rect((VIEW_CENTER - 76), (top - 5), 152, 22, paint::CHOSEN);
-			paint::icon(Icon::POINTER, (VIEW_CENTER - 72), (top - 2));
-		}
 		paint::outlined(
-			FONT_MEDIUM, VIEW_CENTER, top, (selected ? paint::YELLOW : paint::DIM),
-			items[i], Align::CENTER
+			FONT_MEDIUM, VIEW_CENTER, (y + (i * 24)),
+			((i == selection) ? paint::WHITE : paint::FADED), items[i],
+			Align::CENTER
 		);
 	}
+}
+
+void veil() {
+	paint::rect(0, 0, LEFT, layout::SCREEN_H, paint::VEIL);
 }
 
 void draw_bonus(const Bonus &bonus) {
@@ -78,27 +55,28 @@ void draw_bonus(const Bonus &bonus) {
 		"Difficulty", "Performance", "Bombs saved", "Lives saved", "First bombs",
 		"First lives"
 	};
-	constexpr int X = 26;
+	constexpr int X = 34;
 	constexpr int RIGHT = (VIEW_W - X);
-	constexpr int ROW = 19;
-	paint::frame(12, 20, (VIEW_W - 24), 232);
-	paint::text(FONT_LARGE, VIEW_CENTER, 34, paint::YELLOW, "Stage Clear", Align::CENTER);
-	int y = 74;
+	constexpr int ROW = 20;
+	veil();
+	paint::outlined(
+		FONT_LARGE, VIEW_CENTER, 24, paint::YELLOW, "Stage Clear", Align::CENTER
+	);
+	int y = 66;
 	for (int i = 0; i < Bonus::ROWS; i++) {
-		paint::text(FONT_SMALL, X, (y + 2), paint::WHITE, LABELS[i]);
+		paint::outlined(FONT_SMALL, X, (y + 2), paint::DIM, LABELS[i]);
 		paint::number(FONT_MEDIUM, RIGHT, y, paint::WHITE, bonus.rows[i]);
 		y += ROW;
 	}
-	paint::text(FONT_SMALL, X, (y + 2), paint::WHITE, "Point items");
+	paint::outlined(FONT_SMALL, X, (y + 2), paint::DIM, "Point items");
 	paint::number(FONT_MEDIUM, RIGHT, y, paint::WHITE, bonus.point_items);
-	paint::text(
+	paint::outlined(
 		FONT_SMALL, (RIGHT - 44), (y + 2), paint::DIM, "times", Align::RIGHT
 	);
-	y += ROW;
-	paint::rect(X, (y - 2), (RIGHT - X), 1, paint::EDGE);
-	paint::text(FONT_MEDIUM, X, (y + 6), paint::YELLOW, "Bonus");
-	paint::number(FONT_MEDIUM, RIGHT, (y + 6), paint::YELLOW, bonus.total);
-	paint::hints(VIEW_CENTER, 235, NEXT, 1, Align::CENTER);
+	y += (ROW + 10);
+	paint::outlined(FONT_MEDIUM, X, y, paint::YELLOW, "Bonus");
+	paint::number(FONT_MEDIUM, RIGHT, y, paint::YELLOW, bonus.total);
+	paint::hints(VIEW_CENTER, 246, NEXT, 1, Align::CENTER);
 }
 
 }
@@ -116,48 +94,46 @@ uint32_t hud::rank_color(Rank rank) {
 }
 
 void hud::draw_panel(const World &world) {
-	constexpr int NUMBER_RIGHT = (LEFT + 178);
+	// The same distance between all lines, the difficulty and the logo.
+	constexpr int TOP = 21;
+	constexpr int ROW = 30;
+	static constexpr const char *LABELS[] = {
+		"Hi-Score", "Score", "Lives", "Bombs", "Power"
+	};
 	const Player &player = world.player;
 	paint::panel(LEFT);
-
-	paint::text(FONT_SMALL, (LEFT + 27), 47, paint::YELLOW, "HI-SCORE");
+	for (int i = 0; i < 5; i++) {
+		paint::outlined(
+			FONT_MEDIUM, (LEFT + 14), (TOP + (i * ROW)), LABEL_COLOR, LABELS[i]
+		);
+	}
 	paint::number(
-		FONT_MEDIUM, NUMBER_RIGHT, 59, paint::WHITE, shown_score(world.hiscore, 0), 8
+		FONT_MEDIUM, VALUE_RIGHT, TOP, paint::DIM, shown_score(world.hiscore, 0)
 	);
-	paint::text(FONT_SMALL, (LEFT + 27), 89, paint::YELLOW, "SCORE");
 	paint::number(
-		FONT_MEDIUM, NUMBER_RIGHT, 101, paint::WHITE,
-		shown_score(world.score, world.continues_used), 8
-	);
-
-	icons(
-		128, "Lives", player.lives, Player::LIVES_MAX, Icon::LIFE, Icon::LIFE_GONE
+		FONT_MEDIUM, VALUE_RIGHT, (TOP + ROW), paint::WHITE,
+		shown_score(world.score, world.continues_used)
 	);
 	icons(
-		151, "Bombs", player.bombs, Player::BOMBS_MAX, Icon::BOMB, Icon::BOMB_GONE
+		(TOP + (2 * ROW)), player.lives, Player::LIVES_MAX, Icon::LIFE,
+		Icon::LIFE_GONE
 	);
-
-	constexpr int BAR_X = (LEFT + 84);
-	constexpr int BAR_W = 96;
+	icons(
+		(TOP + (3 * ROW)), player.bombs, Player::BOMBS_MAX, Icon::BOMB,
+		Icon::BOMB_GONE
+	);
 	const bool full = (player.power >= Player::POWER_MAX);
-	paint::text(FONT_MEDIUM, (LEFT + 18), 177, paint::YELLOW, "Power");
-	paint::rect((BAR_X - 1), 176, (BAR_W + 2), 13, paint::EDGE);
-	paint::rect(BAR_X, 177, BAR_W, 11, paint::FIELD);
-	paint::gradient(
-		BAR_X, 177, ((BAR_W * player.power) / Player::POWER_MAX), 11,
-		(full ? 0xFFB0F4FF : 0xFFFFB0FF), (full ? 0xFF20A8F0 : 0xFFC828B8)
-	);
-	char power[8];
-	std::snprintf(power, sizeof(power), "%d", player.power);
+	char power[16];
+	std::snprintf(power, sizeof(power), "%d / %d", player.power, Player::POWER_MAX);
 	paint::outlined(
-		FONT_SMALL, (BAR_X + (BAR_W / 2)), 178, paint::WHITE,
-		(full ? "MAX" : power), Align::CENTER
+		FONT_MEDIUM, VALUE_RIGHT, (TOP + (4 * ROW)),
+		(full ? paint::YELLOW : 0xFFC8B4FF), (full ? "Max" : power), Align::RIGHT
 	);
-
 	paint::outlined(
-		FONT_LARGE, ((LEFT + layout::SCREEN_W) / 2), 13, rank_color(world.rank),
-		rank_name(world.rank), Align::CENTER
+		FONT_MEDIUM, ((LEFT + layout::SCREEN_W) / 2), (TOP + (5 * ROW)),
+		rank_color(world.rank), rank_name(world.rank), Align::CENTER
 	);
+	paint::panel_logo((LEFT + 1), (TOP + (6 * ROW) - LOGO_EDGE));
 }
 
 void hud::draw_messages(const World &world) {
@@ -165,21 +141,18 @@ void hud::draw_messages(const World &world) {
 	// Cuts off what doesn't fit next to the playfield.
 	sceGuScissor(0, 0, LEFT, layout::SCREEN_H);
 	if (world.phase == Phase::PLAYING) {
-		boss_bar(world);
 		if (world.stage_title_shown) {
 			// Appears and disappears softly.
 			const int n = world.stage_frame;
 			const int alpha = ((n < 20) ? (n * 12) : ((n > 140) ? ((160 - n) * 12) : 240));
 			if (alpha > 0) {
 				const uint32_t a = (uint32_t(alpha) << 24);
-				paint::gradient(0, 104, VIEW_W, 30, 0x00481030, ((a / 4 * 3) & 0xFF000000) | 0x481030);
-				paint::gradient(0, 134, VIEW_W, 30, ((a / 4 * 3) & 0xFF000000) | 0x481030, 0x00481030);
-				paint::text(
-					FONT_LARGE, VIEW_CENTER, 112, ((paint::YELLOW & 0xFFFFFF) | a),
+				paint::outlined(
+					FONT_LARGE, VIEW_CENTER, 104, ((paint::YELLOW & 0xFFFFFF) | a),
 					"Stage 1", Align::CENTER
 				);
-				paint::text(
-					FONT_SMALL, VIEW_CENTER, 144, ((paint::WHITE & 0xFFFFFF) | a),
+				paint::outlined(
+					FONT_MEDIUM, VIEW_CENTER, 140, ((paint::WHITE & 0xFFFFFF) | a),
 					text.title, Align::CENTER
 				);
 			}
@@ -218,10 +191,9 @@ void hud::draw_pause(int selection) {
 	static constexpr const char *ITEMS[PAUSE_ITEMS] = {
 		"Resume", "Start again", "Quit to title"
 	};
-	paint::rect(0, 0, LEFT, layout::SCREEN_H, 0x90180810);
-	paint::frame((VIEW_CENTER - 92), 48, 184, 164);
-	paint::text(FONT_LARGE, VIEW_CENTER, 62, paint::YELLOW, "Pause", Align::CENTER);
-	menu(106, ITEMS, PAUSE_ITEMS, selection);
+	veil();
+	paint::outlined(FONT_LARGE, VIEW_CENTER, 62, paint::YELLOW, "Pause", Align::CENTER);
+	menu(108, ITEMS, PAUSE_ITEMS, selection);
 	static constexpr paint::Hint MENU[] = {
 		{ paint::Button::CIRCLE, "Choose" }, { paint::Button::CROSS, "Resume" }
 	};
@@ -229,33 +201,36 @@ void hud::draw_pause(int selection) {
 		{ paint::Button::CIRCLE, "Shoot" }, { paint::Button::CROSS, "Bomb" },
 		{ paint::Button::L, nullptr }, { paint::Button::R, "Slow" }
 	};
-	paint::hints(VIEW_CENTER, 191, MENU, 2, Align::CENTER);
-	paint::hints(VIEW_CENTER, 228, PLAY, 4, Align::CENTER);
+	paint::hints(VIEW_CENTER, 200, MENU, 2, Align::CENTER);
+	paint::hints(VIEW_CENTER, 226, PLAY, 4, Align::CENTER);
 }
 
 void hud::draw_game_over(const World &world, bool asking, int selection) {
 	static constexpr const char *ITEMS[2] = { "Yes", "No" };
-	paint::rect(0, 0, LEFT, layout::SCREEN_H, 0x90180810);
+	veil();
 	if (!asking) {
 		paint::outlined(
 			FONT_LARGE, VIEW_CENTER, 122, paint::YELLOW, "Game Over", Align::CENTER
 		);
 		return;
 	}
-	paint::frame((VIEW_CENTER - 92), 48, 184, 164);
-	paint::text(FONT_LARGE, VIEW_CENTER, 62, paint::YELLOW, "Continue?", Align::CENTER);
-	menu(106, ITEMS, 2, selection);
+	paint::outlined(
+		FONT_LARGE, VIEW_CENTER, 62, paint::YELLOW, "Continue?", Align::CENTER
+	);
+	menu(108, ITEMS, 2, selection);
 	static constexpr paint::Hint MENU[] = { { paint::Button::CIRCLE, "Choose" } };
-	paint::hints(VIEW_CENTER, 191, MENU, 1, Align::CENTER);
+	paint::hints(VIEW_CENTER, 200, MENU, 1, Align::CENTER);
 	char credits[24];
 	std::snprintf(credits, sizeof(credits), "%d left", (3 - world.continues_used));
-	paint::text(FONT_SMALL, VIEW_CENTER, 160, paint::DIM, credits, Align::CENTER);
+	paint::outlined(FONT_SMALL, VIEW_CENTER, 166, paint::DIM, credits, Align::CENTER);
 }
 
 void hud::draw_end(const World &world, bool best) {
-	paint::frame(20, 70, (VIEW_W - 40), 132);
-	paint::text(FONT_LARGE, VIEW_CENTER, 86, paint::YELLOW, "To be continued", Align::CENTER);
-	paint::text(
+	veil();
+	paint::outlined(
+		FONT_LARGE, VIEW_CENTER, 82, paint::YELLOW, "To be continued", Align::CENTER
+	);
+	paint::outlined(
 		FONT_SMALL, VIEW_CENTER, 124, paint::WHITE, "Later stages are not ported yet.",
 		Align::CENTER
 	);
@@ -264,7 +239,7 @@ void hud::draw_end(const World &world, bool best) {
 		line, sizeof(line), "%s%ld", (best ? "New best score: " : "Score: "),
 		shown_score(world.score, world.continues_used)
 	);
-	paint::text(
+	paint::outlined(
 		FONT_SMALL, VIEW_CENTER, 146, (best ? paint::YELLOW : paint::WHITE), line,
 		Align::CENTER
 	);

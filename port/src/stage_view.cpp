@@ -169,6 +169,78 @@ void draw_effects(const DrawCommand *command, int count, float rest) {
 	sceGuTexFilter(GU_NEAREST, GU_NEAREST);
 }
 
+// The band empties clockwise from the top. All of it is cut out of two pictures
+// of a quarter ring, so that it is smooth.
+void draw_health_ring(const DrawCommand &c, float rest) {
+	struct RingVertex { float u, v; unsigned int color; float x, y, z; };
+	constexpr int LAYERS = 3;
+	constexpr int QUARTERS = 4;
+	const float half = (float(c.w) / SUBPIXELS);
+	const float center_x = __builtin_floorf(
+		((c.x - (c.dx * rest)) / SUBPIXELS) - PLAYFIELD_LEFT + 0.5f
+	);
+	const float center_y = __builtin_floorf(
+		((c.y - (c.dy * rest)) / SUBPIXELS) - PLAYFIELD_TOP + 0.5f
+	);
+	const int alpha = (c.rgba >> 24);
+	const struct { EffectPicture picture; unsigned int color; float from; } layers[] = {
+		{ EFFECT_BAND, rgba(0x200818, ((alpha * 2) / 5)), 0 },
+		{ EFFECT_BAND, rgba(0xFFF8F6, alpha), (1 - (float(c.h) / DrawList::RING_FULL)) },
+		{ EFFECT_BAND_EDGES, rgba(0xA82038, alpha), 0 },
+	};
+	auto *v = static_cast<RingVertex *>(
+		sceGuGetMemory(LAYERS * QUARTERS * 6 * sizeof(RingVertex))
+	);
+	int count = 0;
+	for (const auto &layer : layers) {
+		const assets::Rect &r = assets::EFFECT_RECTS[layer.picture];
+		const auto add = [&](float x, float y) {
+			v[count++] = {
+				(r.u + (__builtin_fabsf(x) * r.w)), (r.v + (__builtin_fabsf(y) * r.h)),
+				layer.color, (center_x + (x * half)), (center_y + (y * half)), 0
+			};
+		};
+		// Where the line from the center meets the square around the ring.
+		const auto add_turn = [&](float turn) {
+			const float x = __builtin_sinf(turn * 6.2831853f);
+			const float y = -__builtin_cosf(turn * 6.2831853f);
+			const float longest = __builtin_fmaxf(
+				__builtin_fabsf(x), __builtin_fabsf(y)
+			);
+			add((x / longest), (y / longest));
+		};
+		for (int i = 0; i < QUARTERS; i++) {
+			const float corner = ((i + 0.5f) / QUARTERS);
+			const float end = (float(i + 1) / QUARTERS);
+			float from = (float(i) / QUARTERS);
+			from = ((layer.from > from) ? layer.from : from);
+			if (from >= end) {
+				continue;
+			}
+			if (from < corner) {
+				add(0, 0);
+				add_turn(from);
+				add_turn(corner);
+				from = corner;
+			}
+			add(0, 0);
+			add_turn(from);
+			add_turn(end);
+		}
+	}
+	sceGuEnable(GU_BLEND);
+	sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+	assets::use_effects();
+	sceGuDrawArray(
+		GU_TRIANGLES,
+		(GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D),
+		count, nullptr, v
+	);
+	sceGuDisable(GU_BLEND);
+	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+	sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+}
+
 void draw_veil(int left, int top, int w, int h, unsigned int color) {
 	struct BoxVertex { short x, y, z; };
 	auto *v = static_cast<BoxVertex *>(sceGuGetMemory(2 * sizeof(BoxVertex)));
@@ -389,6 +461,9 @@ void StageView::draw_commands(const World &world, float rest) const {
 		case DrawCommand::LIGHT:
 		case DrawCommand::TINT:
 			draw_effects(command, count, rest);
+			break;
+		case DrawCommand::HEALTH_RING:
+			draw_health_ring(c, rest);
 			break;
 		case DrawCommand::BOMB_PICTURE: {
 			// Its sheet has unused space on the right.

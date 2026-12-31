@@ -20,16 +20,6 @@ int wrapped(int value, int count) {
 	return ((value + count) % count);
 }
 
-void item(int x, int y, int w, bool selected, const char *text, uint32_t color) {
-	if (selected) {
-		paint::rect(x, (y - 6), w, 24, paint::CHOSEN);
-		paint::rect(x, (y - 6), w, 1, paint::EDGE);
-		paint::rect(x, (y + 17), w, 1, paint::EDGE);
-		paint::icon(paint::Icon::POINTER, (x + 4), (y - 2));
-	}
-	paint::outlined(FONT_MEDIUM, (x + 26), y, color, text);
-}
-
 template <int COUNT> void hints(const paint::Hint (&list)[COUNT]) {
 	paint::hints(10, 256, list, COUNT);
 }
@@ -165,8 +155,8 @@ void Title::draw_main() const {
 }
 
 void Title::draw_scores() const {
-	constexpr int TOP = 94;
-	constexpr int ROW = 28;
+	constexpr int TOP = 86;
+	constexpr int ROW = 31;
 	paint::outlined(FONT_LARGE, 24, 28, paint::YELLOW, "High scores");
 	char line[32];
 	std::snprintf(line, sizeof(line), "<  %s  >", hud::rank_name(Rank(rank)));
@@ -174,32 +164,27 @@ void Title::draw_scores() const {
 		FONT_MEDIUM, (layout::SCREEN_W - 24), 36, hud::rank_color(Rank(rank)), line,
 		Align::RIGHT
 	);
-	paint::frame(16, 70, (layout::SCREEN_W - 32), 166);
 	for (int i = 0; i < save::SCORES; i++) {
 		const save::Score &s = saved.scores[rank][i];
-		const int y = (TOP - 8 + (i * ROW));
+		const int y = (TOP + (i * ROW));
 		const bool fresh = (i == new_place);
-		if (fresh) {
-			paint::rect(22, (y - 7), (layout::SCREEN_W - 44), 26, paint::CHOSEN);
-		}
-		const uint32_t color = (fresh ? paint::YELLOW : paint::WHITE);
-		paint::number(FONT_MEDIUM, 46, y, paint::YELLOW, (i + 1));
+		paint::number(FONT_MEDIUM, 38, y, paint::YELLOW, (i + 1));
 		if (!s.score) {
-			paint::text(FONT_MEDIUM, 74, y, paint::DIM, "-");
+			paint::outlined(FONT_MEDIUM, 176, y, paint::FADED, "-", Align::RIGHT);
 			continue;
 		}
 		paint::number(
-			FONT_MEDIUM, 176, y, color,
+			FONT_MEDIUM, 176, y, (fresh ? paint::YELLOW : paint::WHITE),
 			((long(s.score) * 10) + ((s.continues > 9) ? 9 : s.continues))
 		);
-		paint::text(
-			FONT_SMALL, 206, (y + 2), (s.cleared ? 0xFF90E8A0 : paint::DIM),
+		paint::outlined(
+			FONT_SMALL, 214, (y + 3), (s.cleared ? 0xFF90E8A0 : paint::DIM),
 			(s.cleared ? "Cleared Stage 1" : "Fell in Stage 1")
 		);
 		if (s.year) {
 			std::snprintf(line, sizeof(line), "%04d-%02d-%02d", s.year, s.month, s.day);
-			paint::text(
-				FONT_SMALL, (layout::SCREEN_W - 34), (y + 2), paint::DIM, line,
+			paint::outlined(
+				FONT_SMALL, (layout::SCREEN_W - 24), (y + 3), paint::DIM, line,
 				Align::RIGHT
 			);
 		}
@@ -220,28 +205,24 @@ void Title::draw_settings() const {
 	paint::outlined(FONT_LARGE, 24, 28, paint::YELLOW, "Settings");
 	for (int i = 0; i < SETTINGS; i++) {
 		const int y = (78 + (i * 28));
-		const bool selected = (i == selection);
-		item(
-			20, y, 330, selected, LABELS[i], (selected ? paint::YELLOW : paint::WHITE)
-		);
-		constexpr int VALUE = 200;
-		if (i < 2) {
-			const int volume = (i ? s.sound_volume : s.music_volume);
-			for (int bar = 0; bar < save::VOLUME_MAX; bar++) {
-				const int h = (3 + bar);
-				paint::rect(
-					(VALUE + (bar * 11)), (y + 12 - h), 8, h,
-					((bar < volume) ? paint::YELLOW : 0xFF5C2048)
-				);
-			}
-			paint::number(FONT_SMALL, 342, (y + 2), paint::DIM, volume);
-		} else if (i < 5) {
-			const char *value = (
-				(i == 2) ? EFFECTS[int(s.effects)] :
-				(((i == 3) ? s.shake : s.speed_shown) ? "On" : "Off")
+		const uint32_t color = ((i == selection) ? paint::WHITE : paint::FADED);
+		paint::outlined(FONT_MEDIUM, 40, y, color, LABELS[i]);
+		char volume[8];
+		const char *value = volume;
+		switch (i) {
+		case 0:
+		case 1:
+			std::snprintf(
+				volume, sizeof(volume), "%d%%",
+				(((i ? s.sound_volume : s.music_volume) * 100) / save::VOLUME_MAX)
 			);
-			paint::outlined(FONT_MEDIUM, VALUE, y, paint::WHITE, value);
+			break;
+		case 2: value = EFFECTS[int(s.effects)]; break;
+		case 3: value = (s.shake ? "On" : "Off"); break;
+		case 4: value = (s.speed_shown ? "On" : "Off"); break;
+		default: continue;
 		}
+		paint::outlined(FONT_MEDIUM, 220, y, color, value);
 	}
 	static constexpr paint::Hint HINTS[] = {
 		{ Button::DPAD, "Change" }, { Button::CROSS, "Back" }

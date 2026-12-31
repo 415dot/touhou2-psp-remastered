@@ -108,6 +108,15 @@ int start(
 }
 
 constexpr Offset PLACE[] = { { 0, 0 } };
+constexpr Offset AROUND[] = {
+	{ -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { 1, 1 }, { 1, 2 }
+};
+constexpr int AROUND_COUNT = (sizeof(AROUND) / sizeof(AROUND[0]));
+
+// As visible as the letters in front of it.
+uint32_t edge_of(uint32_t color) {
+	return ((((color >> 24) * 7) / 8) << 24);
+}
 
 // Narrow strips suit the texture cache better than one wide rectangle.
 void colors_256(const uint8_t *data, int stride, int x, int width) {
@@ -167,33 +176,6 @@ void paint::rect(int x, int y, int w, int h, uint32_t color) {
 	blend_off();
 }
 
-void paint::gradient(
-	int x, int y, int w, int h, uint32_t top, uint32_t bottom
-) {
-	auto *v = vertices<ColorVertex>(4);
-	v[0] = { top, short(x), short(y), 0, 0 };
-	v[1] = { top, short(x + w), short(y), 0, 0 };
-	v[2] = { bottom, short(x), short(y + h), 0, 0 };
-	v[3] = { bottom, short(x + w), short(y + h), 0, 0 };
-	blend_on();
-	sceGuShadeModel(GU_SMOOTH);
-	sceGuDrawArray(
-		GU_TRIANGLE_STRIP, (GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D), 4,
-		nullptr, v
-	);
-	blend_off();
-}
-
-void paint::frame(int x, int y, int w, int h) {
-	gradient(x, y, w, h, 0xE8501438, 0xE8280818);
-	rect(x, y, w, 1, EDGE);
-	rect(x, (y + h - 1), w, 1, EDGE);
-	rect(x, y, 1, h, EDGE);
-	rect((x + w - 1), y, 1, h, EDGE);
-	rect((x + 3), (y + 3), (w - 6), 1, ((EDGE & 0xFFFFFF) | 0x60000000));
-	rect((x + 3), (y + h - 4), (w - 6), 1, ((EDGE & 0xFFFFFF) | 0x60000000));
-}
-
 int paint::width(const Font &font, const char *text) {
 	return width_of(font, text, 1000);
 }
@@ -212,27 +194,24 @@ void paint::outlined(
 	const Font &font, int x, int y, uint32_t color, const char *text, Align align,
 	int length
 ) {
-	static constexpr Offset AROUND[] = {
-		{ -1, 0 }, { 1, 0 }, { 0, -1 }, { 0, 1 }, { 1, 1 }, { 1, 2 }
-	};
 	const int left = start(font, x, text, align, length);
 	letters(
-		font, left, y, 0xE0000000, text, length, AROUND,
-		(sizeof(AROUND) / sizeof(AROUND[0])), false
+		font, left, y, edge_of(color), text, length, AROUND, AROUND_COUNT, false
 	);
 	letters(font, left, y, color, text, length, PLACE, 1, false);
 }
 
 void paint::number(
-	const Font &font, int right, int y, uint32_t color, long value, int digits
+	const Font &font, int right, int y, uint32_t color, long value
 ) {
 	char buffer[16];
-	std::snprintf(buffer, sizeof(buffer), "%0*ld", digits, value);
+	std::snprintf(buffer, sizeof(buffer), "%ld", value);
 	const int length = std::strlen(buffer);
+	const int left = (right - (length * font.digit_advance));
 	letters(
-		font, (right - (length * font.digit_advance)), y, color, buffer, length,
-		PLACE, 1, true
+		font, left, y, edge_of(color), buffer, length, AROUND, AROUND_COUNT, true
 	);
+	letters(font, left, y, color, buffer, length, PLACE, 1, true);
 }
 
 void paint::icon(Icon icon, int x, int y) {
@@ -341,6 +320,16 @@ void paint::logo(int x, int y, uint32_t color) {
 	} else {
 		outlined(FONT_LARGE, (x + 8), (y + 10), YELLOW, "Touhou 2");
 		outlined(FONT_SMALL, (x + 8), (y + 44), WHITE, "Story of Eastern Wonderland");
+	}
+}
+
+void paint::panel_logo(int x, int y) {
+	if (assets::PANEL_LOGO) {
+		colors_32bit(
+			assets::PANEL_LOGO, 256, 64, 0, 0, 200, 64, x, y, 0xFFFFFFFF
+		);
+	} else {
+		outlined(FONT_LARGE, (x + 98), (y + 8), YELLOW, "Touhou 2", Align::CENTER);
 	}
 }
 

@@ -101,11 +101,12 @@ def main():
     background(people, logo).save(ART / "PIC1.PNG", optimize=True)
     icon(people, logo).save(ART / "ICON0.PNG", optimize=True)
     # In the game: 256x64 pixels with 32 bits each.
-    title, pad = outlined(fit(logo, width=232), 1)
-    texture = Image.new("RGBA", (256, 64))
-    texture.paste(title.crop((0, 0, min(256, title.width), min(64, title.height))))
-    (ART / "logo.bin").write_bytes(swizzle(np.asarray(texture).reshape(64, 1024)))
-    print("logo", title.size, "pad", pad)
+    for name, width in (("logo.bin", 232), ("panel_logo.bin", 176)):
+        title, pad = outlined(fit(logo, width=width), 1)
+        texture = Image.new("RGBA", (256, 64))
+        texture.paste(title.crop((0, 0, min(256, title.width), min(64, title.height))))
+        (ART / name).write_bytes(swizzle(np.asarray(texture).reshape(64, 1024)))
+        print(name, title.size, "pad", pad)
 
 
 if __name__ == "__main__":

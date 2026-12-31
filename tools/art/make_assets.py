@@ -1,6 +1,7 @@
 """Draws the port's own textures: effects, letters and the HUD.
 
-Needs Pillow and numpy, and the two fonts named below (both SIL OFL 1.1). The
+Needs Pillow and numpy, and the two fonts named below (both SIL OFL 1.1). Inter
+is only for the names on the pictures of the console's buttons. The
 results in port/assets are part of the repository, so this only has to run
 again after a change.
 
@@ -18,7 +19,6 @@ OUT = Path(__file__).resolve().parents[2] / "port" / "assets"
 SCALE = 4  # shapes are drawn larger and then scaled down
 
 GOLD = (222, 178, 92)
-EDGE = (214, 130, 236)
 PAPER = (246, 236, 212)
 RED = (190, 32, 44)
 
@@ -119,17 +119,22 @@ def effects():
     d.ellipse((size / 2 - dot, m + half / 2 - dot, size / 2 + dot, m + half / 2 + dot), fill=0)
     d.ellipse((size / 2 - dot, m + half * 1.5 - dot, size / 2 + dot, m + half * 1.5 + dot), fill=255)
     put(128, 64, np.asarray(down(image)) / 255)
+
+    # The lower right quarter of the ring that shows a boss's health: the band,
+    # and the thin lines on both sides of it.
+    y, x = np.mgrid[0:64, 0:64]
+    r = np.hypot(x, y) - 59.5
+    put(192, 64, np.clip(2.1 - np.abs(r), 0, 1))
+    put(128, 128, np.clip(1.15 - np.abs(np.abs(r) - 2.4), 0, 1))
     write("effects.bin", swizzle((sheet * 255).round().astype(np.uint8)))
     Image.fromarray((sheet * 255).astype(np.uint8)).save(PREVIEW / "effects.png")
 
 
 # Letters: three sizes in one 512x256 texture with 16 levels.
 
-def fonts(mincho, inter):
-    small = ImageFont.truetype(inter, 11)
-    small.set_variation_by_axes([14, 600])
+def fonts(mincho):
     faces = [
-        ("SMALL", small),
+        ("SMALL", ImageFont.truetype(mincho, 11.7)),
         ("MEDIUM", ImageFont.truetype(mincho, 16)),
         ("LARGE", ImageFont.truetype(mincho, 27)),
     ]
@@ -174,7 +179,7 @@ def fonts(mincho, inter):
     sheet.save(PREVIEW / "fonts.png")
 
 
-# Pictures with 256 colours: the panel beside the playfield and menu background.
+# A picture with 256 colours: the panel beside the playfield.
 
 def write_colors(name, image):
     """[image] becomes a palette of 256 colours, then 8-bit pixels."""
@@ -193,38 +198,104 @@ def write_colors(name, image):
     image.save(PREVIEW / name.replace(".bin", ".png"))
 
 
+# Japanese cloth patterns. Each returns an image of [size], in the large scale.
+
+def waves(size, base, line, radius=15):
+    image = Image.new("RGB", size, base)
+    d = ImageDraw.Draw(image)
+    r = radius * SCALE
+    for row in range(-1, size[1] * 2 // r + 3):
+        for column in range(-1, size[0] // (2 * r) + 2):
+            cx, cy = column * 2 * r + (r if row & 1 else 0), row * r // 2
+            d.ellipse((cx - r, cy - r, cx + r, cy + r), fill=base)
+            for part in (1, 0.74, 0.48, 0.22):
+                e = r * part
+                d.ellipse((cx - e, cy - e, cx + e, cy + e), outline=line, width=SCALE)
+    return image
+
+
+def hemp_leaves(size, base, line, side=18):
+    image = Image.new("RGB", size, base)
+    d = ImageDraw.Draw(image)
+    s = side * SCALE
+    h = s * math.sqrt(3) / 2
+    for row in range(-1, int(size[1] / h) + 2):
+        for column in range(-2, size[0] // s + 2):
+            x, y = column * s + (s / 2 if row & 1 else 0), row * h
+            for triangle in (
+                ((x, y), (x + s, y), (x + s / 2, y + h)),
+                ((x + s, y), (x + s / 2, y + h), (x + 1.5 * s, y + h)),
+            ):
+                center = tuple(sum(p[i] for p in triangle) / 3 for i in (0, 1))
+                d.line(triangle + (triangle[0],), fill=line, width=SCALE)
+                for p in triangle:
+                    d.line((p, center), fill=line, width=SCALE)
+    return image
+
+
+def blossoms(size, base, petals, core):
+    image = Image.new("RGB", size, base)
+    d = ImageDraw.Draw(image)
+    random = np.random.default_rng(2)
+    placed = []
+    for _ in range(4000):
+        r = random.uniform(8, 19) * SCALE
+        cx, cy = random.uniform(0, size[0]), random.uniform(0, size[1])
+        if any(math.hypot(cx - a, cy - b) < r + c for a, b, c in placed):
+            continue
+        placed.append((cx, cy, r))
+        color, turn = petals[random.integers(len(petals))], random.uniform(0, 6)
+        for i in range(5):
+            a = turn + i * math.tau / 5
+            outline = []
+            for step in range(25):
+                t = step / 24 * math.tau
+                # A petal is an oval with a notch at its outer end.
+                along = math.cos(t) * r * 0.5 + r * 0.56
+                along -= r * 0.14 if min(t, math.tau - t) < 0.14 else 0
+                across = math.sin(t) * r * 0.36
+                outline.append((
+                    cx + along * math.cos(a) - across * math.sin(a),
+                    cy + along * math.sin(a) + across * math.cos(a),
+                ))
+            d.polygon(outline, fill=color)
+        e = r * 0.12
+        d.ellipse((cx - e, cy - e, cx + e, cy + e), fill=core)
+    return image
+
+
 def panel():
-    """Purple like the original's title picture, with its stars and orbit."""
-    s = SCALE
-    w, h = 196, 272
-    y, x = np.mgrid[0:h * s, 0:w * s] / s
-    ramp = np.clip((x * 0.5 + y) / 370, 0, 1)[:, :, None]
-    # Broad diagonal bands, as the original has them.
-    ramp = np.clip(ramp + 0.035 * np.sin((x * 0.5 + y) / 11)[:, :, None], 0, 1)
-    pixels = np.array((40, 10, 58)) * (1 - ramp) + np.array((104, 26, 116)) * ramp
-    image = Image.fromarray(pixels.astype(np.uint8))
-    d = ImageDraw.Draw(image)
-    d.ellipse((46 * s, 196 * s, 150 * s, 300 * s), fill=(18, 4, 28))
-    orbit = Image.new("L", image.size)
-    ImageDraw.Draw(orbit).ellipse((6 * s, 214 * s, 190 * s, 262 * s), outline=150, width=s // 2)
-    orbit = orbit.rotate(14, Image.BICUBIC, center=(98 * s, 238 * s))
-    image.paste((226, 200, 255), (0, 0), orbit)
-    d = ImageDraw.Draw(image)
-    for cx, cy, r in ((30, 222, 4), (74, 214, 2.5), (120, 236, 3.5), (166, 208, 5), (92, 252, 3), (178, 246, 2.5)):
-        cx, cy, r = cx * s, cy * s, r * s
-        e = r / 5
-        d.polygon([
-            (cx, cy - r), (cx + e, cy - e), (cx + r, cy), (cx + e, cy + e),
-            (cx, cy + r), (cx - e, cy + e), (cx - r, cy), (cx - e, cy - e),
-        ], fill=(236, 226, 255))
-    d.rectangle((0, 0, s, h * s), fill=(14, 2, 22))
-    d.rectangle((2 * s, 0, 4 * s - 1, h * s), fill=EDGE)
-    d.rectangle((6 * s, 0, 7 * s - 1, h * s), fill=(130, 60, 150))
-    for top in (42, 84):
-        d.rectangle((16 * s, top * s, 186 * s, (top + 34) * s), fill=(24, 4, 36))
-        d.rectangle((16 * s, top * s, 186 * s, (top + 34) * s), outline=(150, 80, 176), width=s)
-        d.rectangle((16 * s, top * s, 19 * s, (top + 34) * s), fill=EDGE)
-    write_colors("panel.bin", down(image))
+    """Clouds of patterned cloth on dark purple, in the original's colours."""
+    size = (196 * SCALE, 272 * SCALE)
+    image = Image.new("RGB", size, (44, 12, 56))
+
+    def cloud(circles, pattern, edge):
+        mask = Image.new("L", size)
+        d = ImageDraw.Draw(mask)
+        for cx, cy, r in circles:
+            d.ellipse([v * SCALE for v in (cx - r, cy - r, cx + r, cy + r)], fill=255)
+        image.paste(edge, (0, 0), mask.filter(ImageFilter.MaxFilter(SCALE + 1)))
+        image.paste(pattern, (0, 0), mask)
+
+    cloud(
+        [(16, -10, 44), (66, 10, 40), (116, -8, 44)],
+        waves(size, (120, 18, 44), (190, 90, 90)), (150, 60, 90),
+    )
+    cloud(
+        [(206, 96, 50), (186, 146, 36)],
+        blossoms(size, (70, 34, 116), [(130, 90, 170), (110, 70, 150)], (80, 40, 120)),
+        (120, 70, 150),
+    )
+    cloud(
+        [(6, 250, 60), (66, 276, 50), (126, 284, 46), (186, 262, 50)],
+        hemp_leaves(size, (92, 24, 84), (150, 70, 130)), (180, 90, 140),
+    )
+    ImageDraw.Draw(image).rectangle((0, 0, 2 * SCALE - 1, size[1]), fill=(12, 0, 18))
+    # Darker, so that the text stands out, and with the grain of cloth.
+    pixels = np.asarray(down(image)).astype(float) * 0.65 + np.array((22, 2, 30)) * 0.35
+    grain = np.random.default_rng(3).normal(0, 3, pixels.shape[:2])
+    pixels = np.clip(pixels + grain[:, :, None], 0, 255)
+    write_colors("panel.bin", Image.fromarray(pixels.astype(np.uint8)))
 
 
 # Small colour pictures with see-through edges, 128x64.
@@ -262,8 +333,6 @@ def icons(inter):
     orb(16, (0, 0, 0, 60), (0, 0, 0, 110), dim)
     charm(32, PAPER + (255,), RED + (255,), GOLD + (255,))
     charm(48, (0, 0, 0, 90), (0, 0, 0, 60), dim)
-    # A frame corner and the pointer beside menu entries.
-    d.polygon([(66 * s, 2 * s), (78 * s, 8 * s), (66 * s, 14 * s), (69 * s, 8 * s)], fill=GOLD + (255,))
 
     # The console's buttons, in the second row.
     body, rim = (30, 30, 38, 255), (176, 176, 190, 255)
@@ -299,6 +368,6 @@ if __name__ == "__main__":
     PREVIEW = Path(sys.argv[3]) if len(sys.argv) > 3 else OUT
     OUT.mkdir(exist_ok=True)
     effects()
-    fonts(sys.argv[1], sys.argv[2])
+    fonts(sys.argv[1])
     panel()
     icons(sys.argv[2])

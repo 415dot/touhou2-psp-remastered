@@ -16,12 +16,13 @@ struct DrawCommand {
 		TINT,       // the same, but covers what is below
 		BOMB_PICTURE, // rgba
 		FACE,       // value: face number
+		HEALTH_RING, // x, y: center, w: half its size, h: how much is left, rgba
 	};
 	Kind kind;
 	uint8_t color;
 	uint16_t value;
 	// Of the top left corner. LIGHT and TINT: of the center, in subpixels, and
-	// their size is in subpixels, too.
+	// their size is in subpixels, too. HEALTH_RING: the same.
 	int16_t x, y, w, h;
 	// Subpixels that this moved since the previous frame. Lets the screen show
 	// the places in between.
@@ -34,6 +35,7 @@ struct DrawCommand {
 enum EffectPicture : uint8_t {
 	EFFECT_GLOW, EFFECT_RING, EFFECT_DISC, EFFECT_STAR, EFFECT_STREAK,
 	EFFECT_CIRCLE, EFFECT_YINYANG,
+	EFFECT_BAND, EFFECT_BAND_EDGES, // the lower right quarter of a ring
 	EFFECT_PICTURES
 };
 
@@ -129,6 +131,15 @@ public:
 		add({
 			DrawCommand::BOMB_PICTURE, 0, 0, int16_t(x), int16_t(y), 0, 0, 0, 0,
 			rgba, 0
+		});
+	}
+	static constexpr int RING_FULL = 16384;
+	// [size] is in pixels, [left] goes from 0 to 1.
+	void health_ring(float x, float y, float size, float left, int alpha) {
+		add({
+			DrawCommand::HEALTH_RING, 0, 0, int16_t(x * 16), int16_t(y * 16),
+			int16_t(size * 8), int16_t(left * RING_FULL), 0, 0,
+			rgba(0xFFFFFF, alpha), 0
 		});
 	}
 	void face(int x, int y, int face) {

@@ -34,22 +34,25 @@ history under the tag `build-8`.
 | Late bomb | A bomb within 8 frames after a hit cancels the death |
 | Difficulty | These changes make the game a bit easier, and that is fine. Patterns and scoring stay as they were |
 | Pictures | The original's art, with new effects drawn by code |
-| Effects | Glowing bullets, magic circles, a boss health bar, smooth explosions, see-through bombs, gentle shake |
+| Effects | Glowing bullets, magic circles, a boss health ring, smooth explosions, see-through bombs, gentle shake |
 | Effect strength | Clear first: effects stay behind bullets and never hide them |
 | Style | The original's title colours everywhere: purple, yellow, white for the chosen line. The main menu keeps the original's layout. This replaced a red shrine style (tag `build-9`) |
+| Side panel and boxes | Like Touhou 13 to 16: patterned cloth, no boxes, lines or bars behind text, one lettering style. Top to bottom at equal distances: Hi-Score, Score, Lives, Bombs, Power, difficulty, the unchanged logo. The title screen stays as it was |
+| Pause and result screens | Centered text on the darkened game |
+| Boss health | A thin white ring around the boss that empties clockwise from the top, between dark red lines. Short yellow lines mark where Rika changes her attack |
 | Button help | Pictures of the console's buttons, never their names |
 | Music notice | The original's own note symbol in yellow, with the title in white, in the original's place |
-| XMB | Cover art and logo on plain white, like the paper it was drawn on |
+| XMB | Cover art and logo on plain white, like the paper it was drawn on. The first 56 seconds of the title theme play and repeat |
 | Music | The original's notes and instruments, with gentle stereo and echo added by the converter |
 | Saved | The five best scores of each difficulty, and settings, in `TH02.SAV` |
 | Slow consoles | If 60 fps can't be held, effects are reduced first. The game's speed never changes |
-| Logo and icon | Team Shanghai Alice's logo and cover from SteamGridDB. Not in the Git history |
+| Logo, icon and XMB music | Team Shanghai Alice's logo and cover from SteamGridDB, and the title theme made from the player's game. Not in the Git history |
 | Later | Practice mode and replays |
 
 ## Consequences to keep in mind
 
-- **The logo, icon and background are not ours.** A release that contains them publishes Team Shanghai Alice's art. The
-  program also builds without them. This has to be decided before the first release.
+- **The logo, icon, background and XMB music are not ours.** They are inside `EBOOT.PBP`, so a release that contains them
+  publishes Team Shanghai Alice's work. The program also builds without them. This has to be decided before the first release.
 
 - **ReC98 has no stated licence.** Publishing code based on it without asking carries a risk that the maintainer objects. This was a deliberate choice.
 - **GPL code stays out of the PSP program.** That excludes both Touhou 6 ports and psp-pmdvis. The Touhou 7 port (CC0) and the Touhou 8 and 10 ports (MIT) are usable.

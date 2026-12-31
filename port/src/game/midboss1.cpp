@@ -1,3 +1,5 @@
+#include <initializer_list>
+
 #include "world.hpp"
 
 namespace {
@@ -6,8 +8,9 @@ constexpr int HP = 300;
 
 }
 
+constexpr int RIKA_HP = 2260;
+
 float World::boss_health() const {
-	constexpr int RIKA_HP = 2260;
 	if (boss.defeated) {
 		return 0;
 	}
@@ -38,6 +41,29 @@ void World::boss_draw_circle(int center_x, int center_y) {
 		EFFECT_CIRCLE, center_x, center_y, (size * 0.96f), (size * 0.96f),
 		rgba(0xFFB860, int(120 * grown)), -turn
 	);
+
+	// What is left of its health. Fills up while the circle appears, and then
+	// empties clockwise from the top.
+	// The midboss is close to the top of the screen, where a larger one would be
+	// cut off.
+	const float ring = (boss_active ? 148 : 108);
+	const float ring_line = (ring * 0.465f); // from the center to the line
+	draw.health_ring(
+		center_x, center_y, ring, (boss_health() * grown), int(255 * grown)
+	);
+	if (boss_active) {
+		// Where Rika changes her attack.
+		for (const int damage : { 700, 1400 }) {
+			const float angle = ((damage * 6.2831853f) / RIKA_HP);
+			const float x = (center_x + (ring_line * __builtin_sinf(angle)));
+			const float y = (center_y - (ring_line * __builtin_cosf(angle)));
+			// A line across the ring. Dots would look like bullets.
+			draw.tint(
+				EFFECT_STREAK, x, y, 18, 7, rgba(0xFFF050, int(255 * grown)),
+				int(((damage * 65536) / RIKA_HP) + (65536 / 4))
+			);
+		}
+	}
 }
 
 void World::midboss_update() {
