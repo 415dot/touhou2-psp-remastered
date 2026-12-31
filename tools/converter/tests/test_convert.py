@@ -1,11 +1,15 @@
 """Uses made-up data only, so no game files are needed to run it."""
 
+import hashlib
+import io
 import math
 import struct
 import sys
 import tempfile
 import unittest
+import zipfile
 from pathlib import Path
+from unittest import mock
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
@@ -302,6 +306,61 @@ class InstallTest(unittest.TestCase):
         number = install.version_number
         self.assertLess(number("v1.0"), number("v1.0.1"))
         self.assertLess(number("v1.9"), number("v1.10"))
+
+    def test_only_accepts_complete_downloads(self):
+        good = hashlib.sha256(b"data").hexdigest()
+        for digest, accepted in ((f"sha256:{good}", True), ("sha256:0", False), (None, False)):
+            asset = {"name": "a.zip", "browser_download_url": "", "digest": digest}
+            with mock.patch.object(install, "fetch", return_value=b"data"):
+                if accepted:
+                    self.assertEqual(install.download({"assets": [asset]}, "a.zip"), b"data")
+                else:
+                    with self.assertRaises(ConvertError):
+                        install.download({"assets": [asset]}, "a.zip")
+
+    def package(self, **files):
+        data = io.BytesIO()
+        with zipfile.ZipFile(data, "w") as package:
+            for name, content in files.items():
+                package.writestr("Folder/" + name.replace("_", "."), content)
+        return data.getvalue()
+
+    def test_replaces_itself(self):
+        running = self.stick / "My setup.exe"
+        running.write_bytes(b"MZ old")
+        programs = install.read_package(
+            self.package(Touhou2Setup_exe=b"MZ new", EBOOT_PBP=b"\0PBP new")
+        )
+        install.replace_itself(running, *programs)
+        self.assertEqual(running.read_bytes(), b"MZ new")
+        self.assertEqual((self.stick / "EBOOT.PBP").read_bytes(), b"\0PBP new")
+        install.remove_old(running)
+        self.assertEqual(
+            sorted(p.name for p in self.stick.iterdir() if p.is_file()),
+            ["EBOOT.PBP", "My setup.exe"],
+        )
+
+    def test_a_failed_update_keeps_the_old_program(self):
+        running = self.stick / "setup.exe"
+        running.write_bytes(b"MZ old")
+        replace = install.os.replace
+
+        def fail(source, target):
+            if source.name.endswith(".update"):
+                raise PermissionError
+            replace(source, target)
+
+        with mock.patch.object(install.os, "replace", fail), self.assertRaises(ConvertError):
+            install.replace_itself(running, b"MZ new", b"\0PBP")
+        self.assertEqual(running.read_bytes(), b"MZ old")
+
+    def test_refuses_damaged_packages(self):
+        for data in (
+            b"no zip", self.package(EBOOT_PBP=b"\0PBP"),
+            self.package(Touhou2Setup_exe=b"<html>", EBOOT_PBP=b"\0PBP"),
+        ):
+            with self.assertRaises(ConvertError):
+                install.read_package(data)
 
 
 class CpuTest(unittest.TestCase):

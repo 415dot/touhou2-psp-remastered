@@ -70,6 +70,7 @@ You need a PSP with custom firmware, or [PPSSPP](https://www.ppsspp.org), and ab
 
 - **Check & Fix** finds missing, damaged or misplaced files on the memory stick.
 - **Update PSP** installs the newest version. Scores and settings stay.
+- **Check Updates** finds a newer setup program, downloads it and starts it.
 - Windows may warn about an unknown publisher, because the program is not signed.
   [GitHub builds it](https://github.com/Aischii/touhou2-psp-remastered/actions) from the source here.
 - For PPSSPP, choose a normal folder in step 3 and open the `EBOOT.PBP` in it.

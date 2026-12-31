@@ -1,22 +1,28 @@
 """Finds the PSP, and puts the port's folder in the right place on it."""
 
 import hashlib
+import io
 import json
 import os
 import shutil
 import string
 import struct
+import subprocess
 import sys
+import time
 import urllib.request
+import zipfile
 from pathlib import Path
 
 from . import ConvertError, pack
 
-VERSION = "1.1"
+VERSION = "1.2"
 REPOSITORY = "Aischii/touhou2-psp-remastered"
 FOLDER = "TH02PSP"
 DATA_FILE = "TH02.DAT"
 PROGRAM_FILE = "EBOOT.PBP"
+SETUP_FILE = "Touhou2Setup.exe"
+PACKAGE_FILE = "Touhou2-PSP-Remastered.zip"
 PROGRAM_MAGIC = b"\0PBP"
 CHUNK = 1 << 20
 
@@ -187,16 +193,79 @@ def version_number(text):
     return tuple(int(part) for part in text.lstrip("v").split(".") if part.isdigit())
 
 
-def download_program(release, progress=lambda done: None):
+def download(release, name, progress=lambda done: None):
     for asset in release["assets"]:
-        if asset["name"] == PROGRAM_FILE:
+        if asset["name"] == name:
             break
     else:
-        raise ConvertError(f"The newest release has no {PROGRAM_FILE}.")
+        raise ConvertError(f"The newest release has no {name}.")
     data = fetch(asset["browser_download_url"], progress)
-    digest = asset.get("digest") or ""
-    if not is_program(data) or (
-        digest.startswith("sha256:") and hashlib.sha256(data).hexdigest() != digest[7:]
-    ):
+    if asset.get("digest") != "sha256:" + hashlib.sha256(data).hexdigest():
         raise ConvertError("The download was damaged. Please try again.")
     return data
+
+
+def download_program(release, progress=lambda done: None):
+    data = download(release, PROGRAM_FILE, progress)
+    if not is_program(data):
+        raise ConvertError("The download was damaged. Please try again.")
+    return data
+
+
+def can_update_itself():
+    return sys.platform == "win32" and getattr(sys, "frozen", False)
+
+
+def read_package(data):
+    """Returns the setup program and the PSP program from a release's zip."""
+    try:
+        with zipfile.ZipFile(io.BytesIO(data)) as package:
+            names = {name.rsplit("/", 1)[-1]: name for name in package.namelist()}
+            setup, program = (package.read(names[name]) for name in (SETUP_FILE, PROGRAM_FILE))
+    except (KeyError, zipfile.BadZipFile):
+        raise ConvertError("The new version's package is damaged.") from None
+    if setup[:2] != b"MZ" or not is_program(program):
+        raise ConvertError("The new version's package is damaged.")
+    return setup, program
+
+
+def replace_itself(running, setup, program):
+    """Windows can't overwrite a running program, but it can rename it."""
+    fresh, old = (running.with_name(running.name + end) for end in (".update", ".old"))
+    try:
+        write_file(fresh, setup)
+        write_file(running.with_name(PROGRAM_FILE), program)
+        old.unlink(missing_ok=True)
+        os.replace(running, old)
+        try:
+            os.replace(fresh, running)
+        except OSError:
+            os.replace(old, running)
+            raise
+    except PermissionError:
+        raise ConvertError(
+            f"Windows does not allow changes in {running.parent}. Move this program and "
+            f"{PROGRAM_FILE} to another folder, for example on the desktop, and try again."
+        ) from None
+    finally:
+        try:
+            fresh.unlink(missing_ok=True)
+        except OSError:
+            pass
+
+
+def start_again(running):
+    # Without this, the new program would use the unpacked files of the old one.
+    environment = {**os.environ, "PYINSTALLER_RESET_ENVIRONMENT": "1"}
+    subprocess.Popen([running], env=environment, cwd=running.parent)
+
+
+def remove_old(running, tries=40):
+    """After an update, the old program needs a moment to end."""
+    old = running.with_name(running.name + ".old")
+    for _ in range(tries):
+        try:
+            old.unlink(missing_ok=True)
+            return
+        except OSError:
+            time.sleep(0.5)

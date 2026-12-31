@@ -29,6 +29,7 @@ class Window:
         self.messages = queue.Queue()
         self.cancel = threading.Event()
         self.busy = False
+        self.newer = None
         self.root = root = tk.Tk()
         root.withdraw()
         root.title("Touhou 2 PSP Setup")
@@ -289,9 +290,13 @@ class Window:
             if kind == "chime":
                 look.play_chime()
                 continue
-            if kind == "open":
-                webbrowser.open(value)
+            if kind == "newer":
+                self.newer = value
                 continue
+            if kind == "restart":
+                install.start_again(Path(sys.executable))
+                self.root.destroy()
+                return
             self.busy = False
             self.lock(False)
             self.go.set("Convert & Prepare", True)
@@ -299,6 +304,9 @@ class Window:
             self.write(value)
             if kind == "error":
                 messagebox.showerror("Touhou 2 PSP Setup", value)
+            if self.newer:
+                release, self.newer = self.newer, None
+                self.offer(release)
         self.root.after(80, self.read_messages)
 
     def write(self, text):
@@ -416,12 +424,37 @@ class Window:
             tag = release["tag_name"]
             if install.version_number(tag) <= install.version_number(install.VERSION):
                 return "This is the newest version."
-            self.messages.put(
-                ("open", f"https://github.com/{install.REPOSITORY}/releases/latest")
-            )
-            return f"{tag} is out. Its page opens in your browser."
+            self.messages.put(("newer", release))
+            return f"Version {tag.lstrip('v')} is out."
 
         self.run(work)
+
+    def offer(self, release):
+        version = release["tag_name"].lstrip("v")
+        if not install.can_update_itself():
+            webbrowser.open(f"https://github.com/{install.REPOSITORY}/releases/latest")
+        elif messagebox.askyesno(
+            "Touhou 2 PSP Setup",
+            f"Version {version} is out. You have {install.VERSION}.\n\n"
+            "Download it now? This program then starts again by itself.",
+        ):
+            self.update_itself(release, version)
+
+    def update_itself(self, release, version):
+        def work():
+            text = f"Downloading version {version}"
+            self.report(0, text)
+            package = install.download(
+                release, install.PACKAGE_FILE, lambda done: self.report(done * 0.95, text)
+            )
+            programs = install.read_package(package)
+            self.report(0.95, "Replacing this program")
+            install.replace_itself(Path(sys.executable), *programs)
+            self.messages.put(("restart", None))
+            return f"Version {version} is ready. Starting it."
+
+        self.run(work)
+        self.go.set("Cancel")
 
     def open_folder(self):
         folder = self.folder()
@@ -445,4 +478,8 @@ def open_window(convert):
     if sys.platform == "win32":
         import ctypes
         ctypes.windll.shcore.SetProcessDpiAwareness(1)
+    if install.can_update_itself():
+        threading.Thread(
+            target=install.remove_old, args=[Path(sys.executable)], daemon=True
+        ).start()
     Window(convert).root.mainloop()
