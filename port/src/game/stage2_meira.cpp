@@ -406,6 +406,8 @@ bool World::meira_update() {
 	);
 	boss.x_before = boss.x;
 	boss.y_before = boss.y;
+	homing_x = center_x;
+	homing_y = center_y;
 	boss_draw_emblem(center_x, center_y);
 	boss_draw_health(center_x, center_y);
 

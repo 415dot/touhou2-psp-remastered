@@ -756,6 +756,8 @@ bool World::marisa_update() {
 	marisa_stars_update();
 
 	if (!boss.defeated) {
+		homing_x = (boss.x + HALF_W);
+		homing_y = (boss.y + 48);
 		if (marisa.phase == 0) {
 			marisa_attack_spiral_stream();
 			if (boss.frame == 0) {

@@ -146,6 +146,8 @@ bool World::rika_update() {
 	boss_draw_emblem((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
 	boss_draw_health((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
 	boss.x_before = boss.x;
+	homing_x = (boss.x + (RIKA_W / 2));
+	homing_y = (RIKA_TOP + (RIKA_H / 2));
 	const int damage = hits(boss.x, RIKA_TOP, RIKA_W, RIKA_H);
 	if (damage) {
 		const int before = boss.damage;

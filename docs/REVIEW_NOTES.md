@@ -139,3 +139,37 @@ Notes for the post-port review of each build.
 - **Bad Ending & Shot B/C endings:** implemented and verified structurally, but not visually captured in PPSSPP yet (scripted run always finishes with 0 continues and shot type A; shot types B and C arrive in Build 17).
 - **Verdict -> High Scores exit after final fix:** the `frames_due` button-drop fix in `main.cpp` was rebuilt cleanly with `build.sh` without rerunning the 7.5-minute PPSSPP capture; it will be exercised again in Build 17/18.
 - **Instrument balance:** `end1.m` and `ending.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.
+
+## Build 17: Shot types B and C, bombs B and C, and shot type selection
+
+### Implementation notes
+- **Converter (`TH02.DAT` v11):**
+  - Replaced `"bomb.picture"` with `"bomb0"` (`bomb1.pi`), `"bomb1"` (`bomb2.pi`, 384×232), and `"bomb2"` (`bomb3.pi`, 384×368).
+  - Added `pack.bomb_picture_entry()` supporting 256- or 512-pixel-wide swizzled 4-bit textures (`tex_h` rounded up to a multiple of 8).
+- **Shot types B & C (`player.cpp`, `shots.cpp`, `stage.cpp`, boss/enemy files):**
+  - Added per-shot-type speeds (A: 4.5/3.5, B: 4/3, C: 3/3; half when holding slow), option sprites (`SPRITE_OPTION + shottype`), and matching orb glows (red/purple/orange).
+  - Implemented `shots_add_b()` (option shots and level 9 homing) and `shots_add_c()` (`0x7C` rockets, level 9 piercing `0x31` lasers, `shot_c_cycle` cadence), along with `DAMAGE_NORMAL`, `DAMAGE_OPTION`, `DAMAGE_LARGE`, `LARGE_HIT_SPRITES`, and live `homing_x`/`homing_y` target tracking across enemies and bosses.
+  - Preserved two original quirks: Shot B's level 8 option shot velocity block falls through into level 9, and Shot C overwrites `0x7D` with `0x7C` for all levels `>= 2`.
+- **Bombs B & C (`bomb.cpp`, `stage_view.cpp`):**
+  - Extended `DrawList::bomb_picture()` and `StageView` to hold `bomb_pictures[3]` with three background-removed palettes.
+  - Implemented `bomb_reimu_b()` (152 frames after opening circle: seal runes, `bomb2.pi`, shockwaves) and `bomb_reimu_c()` (96 frames after opening circle: sweeping crimson light curtains, full-screen `bomb3.pi`, radial bursts).
+- **Shot Type selection (`save.hpp`, `save.cpp`, `title.hpp`, `title.cpp`, `main.cpp`):**
+  - Repurposed `Settings::padding[0]` as `uint8_t shottype = 0` (preserving `sizeof(Settings)` and `TH02.SAV` compatibility, validated `< 3`).
+  - Added `Page::SHOTTYPE` between `Page::RANK` and starting the game, matching the centered plain-text menu style (`Type A - Mobility`, `Type B - Balanced`, `Type C - Power`, short description, Circle Play / Cross Back hints).
+
+### Memory
+- `TH02.DAT` v11 file size: **60,846,144 bytes**
+- `TH02.DAT` v11 resident base: **6,446,912 bytes (~6.15 MB)** (+153,792 bytes over Build 16 for `bomb1` and `bomb2`)
+- Peak on-demand song buffer remains Stage 3 at **9.70 MB** (`10,176,584` bytes).
+
+### Tested
+- Converter unit tests: 33/33 passed (including `test_bomb_picture_entry`).
+- `port/build.sh`: 0 warnings, all PC tests passed (`button_gate`, `data_file` v11, `game` including `test_shottypes_and_bombs()`, `save`, `mixer`, and **60/60 `play_test` runs** across Shot Types A, B, and C, all 5 stages, and all 4 ranks; max 961 draw commands).
+- PPSSPP menus run (`b17_menus`): visually verified Shot Type screen for Type A and Type B (centered typography, descriptions, button hints, and clean overlay over the title picture).
+- PPSSPP scripted run (`b17_shotb`, Shot Type B): visually verified Stage 1 with Type B purple Yin-Yang orb, Bomb B (`bomb2.pi` seal art, glowing concentric rings, sparkles at `59.9 fps`, `1.2 ms`), Rika fight, and Stage Clear (`59.9 fps`, `0.8–1.8 ms`).
+
+### Not tested / guesses
+- **Real PSP hardware:** Build 17 has only run in PPSSPP; PSP-1000 memory headroom (6.15 MB base + 9.70 MB peak song buffer) is unverified on hardware since Build 11.
+- **Shot Type C & Bomb C in PPSSPP:** verified by PC unit tests and 20/60 `play_test` runs, not visually captured in PPSSPP.
+- **High-power Shot B homing in PPSSPP:** the Stage 1 scripted capture only reached Power 5/80 before Stage Clear, so level 9 homing shots were verified by PC unit tests and `play_test` rather than a screenshot.
+- **Original comparison:** shot patterns, damage tables, and bomb visuals were translated from ReC98 without a side-by-side PC-98 emulator capture.

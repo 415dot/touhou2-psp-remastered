@@ -129,9 +129,9 @@ public:
 	) {
 		add_effect(DrawCommand::TINT, picture, x, y, w, h, rgba, angle);
 	}
-	void bomb_picture(int x, int y, uint32_t rgba) {
+	void bomb_picture(int x, int y, uint32_t rgba, uint8_t which = 0) {
 		add({
-			DrawCommand::BOMB_PICTURE, 0, 0, int16_t(x), int16_t(y), 0, 0, 0, 0,
+			DrawCommand::BOMB_PICTURE, 0, which, int16_t(x), int16_t(y), 0, 0, 0, 0,
 			rgba, 0
 		});
 	}

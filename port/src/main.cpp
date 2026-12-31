@@ -34,7 +34,7 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 16;
+constexpr int BUILD = 17;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
 constexpr unsigned int RED = 0xFF4040FF;
@@ -330,7 +330,8 @@ int main() {
 	const auto start_stage = [&](Rank rank) {
 		// The original seeds its random numbers from a running counter, too.
 		enter_stage(std::make_unique<World>(
-			stages[0], rank, loops, saved.scores[int(rank)][0].score
+			stages[0], rank, loops, saved.scores[int(rank)][0].score,
+			settings.shottype
 		));
 	};
 	// Every run counts, also one that goes on after a game over.

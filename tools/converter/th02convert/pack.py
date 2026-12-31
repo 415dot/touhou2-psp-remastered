@@ -50,7 +50,7 @@ from . import ConvertError
 from .images import MAP_SECTIONS, Picture, sheet
 
 MAGIC = b"TH02PACK"
-VERSION = 10
+VERSION = 11
 ALIGNMENT = 64
 SCREEN_W, SCREEN_H = 640, 400
 PIECE_W = 352
@@ -140,6 +140,23 @@ def wide_picture_entry(picture):
         pixels += row.ljust(SHEET_W, b"\0")
     pixels = pixels.ljust(SHEET_W * height, b"\0")
     return sheet_entry([Picture(SHEET_W, height, pixels)])
+
+
+def bomb_picture_entry(picture):
+    """A single bomb picture, padded to a 256- or 512-pixel wide texture."""
+    if picture.width > 512:
+        raise ConvertError("A bomb picture is too wide for a PSP texture.")
+    tex_w = 256 if picture.width <= 256 else 512
+    tex_h = -(-picture.height // 8) * 8
+    pixels = bytearray()
+    for y in range(picture.height):
+        row = picture.pixels[y * picture.width:(y + 1) * picture.width]
+        pixels += row.ljust(tex_w, b"\0")
+    pixels = pixels.ljust(tex_w * tex_h, b"\0")
+    return (
+        struct.pack("<4H56x", picture.width, picture.height, tex_w, tex_h)
+        + texture_4bit(Picture(tex_w, tex_h, pixels), 0, tex_w)
+    )
 
 
 def enemies_entry(layout):

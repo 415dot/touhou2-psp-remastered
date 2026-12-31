@@ -144,6 +144,7 @@ struct Shot {
 	uint8_t hit;
 	uint8_t sprite;
 	uint8_t blink;
+	bool option = false;
 	int16_t x, y, vx, vy;
 };
 
@@ -526,7 +527,10 @@ struct Bonus {
 enum class Music : uint8_t { NONE, STAGE, BOSS };
 
 struct World {
-	World(const StageData &data, Rank rank, uint32_t seed, int32_t hiscore);
+	World(
+		const StageData &data, Rank rank, uint32_t seed, int32_t hiscore,
+		int shottype = 0
+	);
 
 	// The stage after [before]. What the player has is carried over.
 	World(const StageData &data, uint32_t seed, const World &before);
@@ -573,6 +577,10 @@ struct World {
 
 	Player player;
 	Shot shots[38] = {};
+	uint8_t option_shots_active = 0;
+	uint8_t shot_c_cycle = 0;
+	int homing_x = -1;
+	int homing_y = -1;
 	Bomb bomb;
 	Bullet bullets[150] = {};
 	uint8_t bullet_slow_cycle = 0;
@@ -656,7 +664,10 @@ struct World {
 	void player_set_shot_level();
 
 	// shots.cpp
-	void shots_add(int sprite);
+	void shots_add(int sprite, int option_sprite = 0x3F);
+	void shots_add_a(int sprite);
+	void shots_add_b(int sprite, int option_sprite);
+	void shots_add_c(int sprite, int option_sprite);
 	void shots_update();
 	// Returns the damage that shots and bombs do to an area.
 	int hits(int left, int top, int w, int h);
@@ -665,6 +676,8 @@ struct World {
 	void bomb_start();
 	void bomb_update();
 	bool bomb_reimu_a();
+	bool bomb_reimu_b();
+	bool bomb_reimu_c();
 	void bomb_draw_reimu_a();
 
 	// bullets.cpp

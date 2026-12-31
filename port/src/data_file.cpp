@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr uint32_t VERSION = 10;
+constexpr uint32_t VERSION = 11;
 constexpr uint32_t ALIGNMENT = 64;
 constexpr uint32_t ENTRIES_MAX = 1024;
 
@@ -285,6 +285,22 @@ const data_file::Sheet *data_file::sheet(const char *name) {
 	);
 	const uint32_t bytes = (rows * sheet->cell_h * (SHEET_W / 2));
 	return ((e->size == (sizeof(Sheet) + bytes)) ? sheet : nullptr);
+}
+
+const data_file::BombPicture *data_file::bomb_picture(const char *name) {
+	const Entry *e = find(name);
+	if (!e || (e->size < sizeof(BombPicture))) {
+		return nullptr;
+	}
+	const auto *bp = reinterpret_cast<const BombPicture *>(bytes(*e));
+	if (
+		((bp->tex_w != 256) && (bp->tex_w != 512)) || (bp->tex_h % 8) ||
+		!bp->width || !bp->height || (bp->width > bp->tex_w) || (bp->height > bp->tex_h)
+	) {
+		return nullptr;
+	}
+	const uint32_t size = (sizeof(BombPicture) + ((bp->tex_w / 2) * bp->tex_h));
+	return ((e->size == size) ? bp : nullptr);
 }
 
 const uint32_t *data_file::palette(const char *name) {

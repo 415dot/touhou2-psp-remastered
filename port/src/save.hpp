@@ -28,7 +28,8 @@ struct Settings {
 	uint8_t shake = 1;
 	uint8_t speed_shown = 0;
 	uint8_t rank = 1;
-	uint8_t padding[2] = {};
+	uint8_t shottype = 0;
+	uint8_t padding = 0;
 };
 
 struct Data {

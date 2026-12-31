@@ -232,6 +232,12 @@ class StageTest(unittest.TestCase):
             * pack.END_LINE_SIZE,
         )
 
+    def test_bomb_picture_entry(self):
+        small = pack.bomb_picture_entry(images.Picture(224, 216, bytes(224 * 216)))
+        self.assertEqual(len(small), 64 + (256 // 2) * 216)
+        wide = pack.bomb_picture_entry(images.Picture(384, 232, bytes(384 * 232)))
+        self.assertEqual(len(wide), 64 + (512 // 2) * 232)
+
 
 class CpuTest(unittest.TestCase):
     def run_code(self, code):

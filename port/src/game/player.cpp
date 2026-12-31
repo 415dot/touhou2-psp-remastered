@@ -7,8 +7,8 @@ constexpr int LEFT_MAX = (PLAYFIELD_RIGHT - (Player::W - 6));
 constexpr int TOP_MIN = PLAYFIELD_TOP;
 constexpr int TOP_MAX = (PLAYFIELD_BOTTOM - (Player::H - 8));
 
-constexpr int SPEED_ALIGNED = 5;
-constexpr int SPEED_DIAGONAL = 4;
+constexpr int SPEED_ALIGNED[3] = { 5, 4, 3 };
+constexpr int SPEED_DIAGONAL[3] = { 4, 3, 3 };
 
 constexpr int INVINCIBLE_AFTER_MISS = 220;
 constexpr int OPTION_POWER_MIN = 8;
@@ -61,16 +61,18 @@ void World::player_control(uint8_t keys) {
 	}
 	int x = 0;
 	int y = 0;
+	const int aligned = SPEED_ALIGNED[shottype];
+	const int diagonal = SPEED_DIAGONAL[shottype];
 	player.sprite = SPRITE_PLAYER;
 	switch (keys & KEYS_MOVEMENT) {
-	case KEY_UP:    y = -SPEED_ALIGNED; break;
-	case KEY_DOWN:  y = +SPEED_ALIGNED; break;
-	case KEY_LEFT:  x = -SPEED_ALIGNED; break;
-	case KEY_RIGHT: x = +SPEED_ALIGNED; break;
-	case (KEY_UP | KEY_LEFT):    x = -SPEED_DIAGONAL; y = -SPEED_DIAGONAL; break;
-	case (KEY_UP | KEY_RIGHT):   x = +SPEED_DIAGONAL; y = -SPEED_DIAGONAL; break;
-	case (KEY_DOWN | KEY_LEFT):  x = -SPEED_DIAGONAL; y = +SPEED_DIAGONAL; break;
-	case (KEY_DOWN | KEY_RIGHT): x = +SPEED_DIAGONAL; y = +SPEED_DIAGONAL; break;
+	case KEY_UP:    y = -aligned; break;
+	case KEY_DOWN:  y = +aligned; break;
+	case KEY_LEFT:  x = -aligned; break;
+	case KEY_RIGHT: x = +aligned; break;
+	case (KEY_UP | KEY_LEFT):    x = -diagonal; y = -diagonal; break;
+	case (KEY_UP | KEY_RIGHT):   x = +diagonal; y = -diagonal; break;
+	case (KEY_DOWN | KEY_LEFT):  x = -diagonal; y = +diagonal; break;
+	case (KEY_DOWN | KEY_RIGHT): x = +diagonal; y = +diagonal; break;
 	default:
 		// Opposing directions cancel all movement, even together with a third.
 		break;
@@ -79,11 +81,25 @@ void World::player_control(uint8_t keys) {
 		player.sprite = ((x < 0) ? SPRITE_PLAYER_LEFT : SPRITE_PLAYER_RIGHT);
 	}
 	if (keys & KEY_SLOW) {
-		// Half as fast: 2.25 pixels on average, or 1.75 on diagonals.
-		const int longer = ((x && y) ? -1 : +1);
-		x = (sign(x) * (2 + ((frame == 3) ? longer : 0)));
-		y = (sign(y) * (2 + ((frame == 3) ? longer : 0)));
-	} else if (frame & 1) {
+		if (shottype == 0) {
+			// Half of 4.5 / 3.5: 2.25 aligned, 1.75 diagonal.
+			const int longer = ((x && y) ? -1 : +1);
+			x = (sign(x) * (2 + ((frame == 3) ? longer : 0)));
+			y = (sign(y) * (2 + ((frame == 3) ? longer : 0)));
+		} else {
+			// Half of integer speeds (4->2, 3->1.5 via alternating 1/2).
+			const auto half_step = [&](int v) {
+				if (!v) {
+					return 0;
+				}
+				const int mag = ((v < 0) ? -v : v);
+				const int step = ((mag >> 1) + ((mag & 1) && (frame & 1)));
+				return (sign(v) * step);
+			};
+			x = half_step(x);
+			y = half_step(y);
+		}
+	} else if ((shottype == 0) && (frame & 1)) {
 		x -= sign(x);
 		y -= sign(y);
 	}
@@ -106,7 +122,10 @@ void World::player_shoot(uint8_t keys) {
 	constexpr int FOCUS_MAX = 26;
 	Player &p = player;
 	const bool strongest = (p.shot_level == Player::SHOT_LEVEL_MAX);
-	const int sprite = (strongest ? 48 : 52);
+	static constexpr uint8_t MAX_MAIN[3] = { 0x30, 0x34, 0x7D };
+	static constexpr uint8_t MAX_OPTION[3] = { 0x00, 0x37, 0x3B };
+	const int sprite = (strongest ? MAX_MAIN[shottype] : 0x34);
+	const int option_sprite = (strongest ? MAX_OPTION[shottype] : 0x3F);
 
 	// Two interleaved volleys. Releasing the key early finishes the first one.
 	if (keys & KEY_SHOT) {
@@ -126,7 +145,7 @@ void World::player_shoot(uint8_t keys) {
 
 	if (p.volley_a != IDLE) {
 		if (p.volley_a_wait == 0) {
-			shots_add(sprite);
+			shots_add(sprite, option_sprite);
 			sounds.play(SOUND_SHOT);
 			p.volley_a_wait = FRAMES_BETWEEN;
 			p.volley_a++;
@@ -149,7 +168,7 @@ void World::player_shoot(uint8_t keys) {
 			p.shot_focus = clamp((p.shot_focus - 5), 0, FOCUS_MAX);
 		}
 	}
-	shots_add(sprite);
+	shots_add(sprite, option_sprite);
 	p.volley_b_wait = FRAMES_BETWEEN;
 	p.volley_b++;
 }
@@ -200,6 +219,7 @@ void World::player_update() {
 		player_draw(player.sprite);
 	}
 	if (player.power >= OPTION_POWER_MIN) {
+		static constexpr uint32_t OPTION_GLOW[3] = { 0xFF5060, 0xC060FF, 0xFF4030 };
 		draw.moving(
 			((player.option_left - player.option_left_before) * 16),
 			((player.option_top - player.option_top_before) * 16)
@@ -207,12 +227,13 @@ void World::player_update() {
 		for (int i = 0; i < 2; i++) {
 			draw.light(
 				EFFECT_GLOW, (player.option_left + 8 + (i * OPTION_DISTANCE)),
-				(player.option_top + 8), 34, 34, rgba(0xFF5060, 120)
+				(player.option_top + 8), 34, 34, rgba(OPTION_GLOW[shottype], 120)
 			);
 		}
-		draw.sprite(player.option_left, player.option_top, SPRITE_OPTION);
+		draw.sprite(player.option_left, player.option_top, (SPRITE_OPTION + shottype));
 		draw.sprite(
-			(player.option_left + OPTION_DISTANCE), player.option_top, SPRITE_OPTION
+			(player.option_left + OPTION_DISTANCE), player.option_top,
+			(SPRITE_OPTION + shottype)
 		);
 		draw.still();
 	}

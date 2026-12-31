@@ -91,7 +91,9 @@ int main(int argc, char **argv) {
 			continue;
 		}
 		for (unsigned int seed = 1; seed <= 3; seed++) {
-			auto world = std::make_unique<World>(stages[0], Rank(rank), seed, 0);
+			auto world = std::make_unique<World>(
+				stages[0], Rank(rank), seed, 0, int(seed - 1)
+			);
 			for (int stage = 0; stage < STAGES; stage++) {
 				if (stage) {
 					world = std::make_unique<World>(stages[stage], seed, *world);
@@ -129,10 +131,10 @@ int main(int argc, char **argv) {
 				);
 				failures += !ok;
 				std::printf(
-					"play: stage %d rank %d seed %u: %s in %ld frames, score %d0, %d misses, "
+					"play: stage %d rank %d shot %c seed %u: %s in %ld frames, score %d0, %d misses, "
 					"%d bombs, %d continues, %d point items, bonus %d, "
 					"%d draw commands\n",
-					(stage + 1), rank, seed, (ok ? "finished" : "FAILED"), frames, int(world->score),
+					(stage + 1), rank, char('A' + (seed - 1)), seed, (ok ? "finished" : "FAILED"), frames, int(world->score),
 					world->stage_misses, world->stage_bombs, world->continues_used,
 					world->point_items, world->bonus.total, most_commands
 				);

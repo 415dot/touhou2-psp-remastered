@@ -325,6 +325,10 @@ void World::enemies_update() {
 				}
 				continue;
 			}
+			if (t.hp >= 0) {
+				homing_x = (e.x + 16);
+				homing_y = (e.y + 16);
+			}
 			if (
 				!t.harmless && !e.harmless &&
 				// Two thirds of the original's size, like the bullets.

@@ -904,6 +904,8 @@ bool World::mima_update() {
 	boss.x_before = boss.x;
 	boss.y_before = boss.y;
 	boss.frame++;
+	homing_x = (boss.x + (MIMA_W / 2));
+	homing_y = (boss.y + 56);
 
 	mima_bg_draw();
 	if (mima.phase & 1) {

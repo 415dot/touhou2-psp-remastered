@@ -22,10 +22,11 @@ public:
 	void open_scores(Rank rank, int new_place);
 
 private:
-	enum class Page { MAIN, RANK, SCORES, SETTINGS };
+	enum class Page { MAIN, RANK, SHOTTYPE, SCORES, SETTINGS };
 
 	Action change_setting(int by);
 	void draw_main() const;
+	void draw_shottype() const;
 	void draw_scores() const;
 	void draw_settings() const;
 

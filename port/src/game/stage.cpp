@@ -19,8 +19,11 @@ template <class T, size_t N> void free_slots(T (&entities)[N]) {
 
 }
 
-World::World(const StageData &data, Rank rank, uint32_t seed, int32_t hiscore)
-	: data(data), rank(rank), random(seed), hiscore(hiscore)
+World::World(
+	const StageData &data, Rank rank, uint32_t seed, int32_t hiscore, int shottype
+)
+	: data(data), rank(rank), random(seed), hiscore(hiscore),
+	  shottype(((shottype >= 0) && (shottype < 3)) ? shottype : 0)
 {
 	for (int i = 0; i < 16; i++) {
 		const uint32_t color = data.map->palette[i];
@@ -161,6 +164,13 @@ void World::scroll_finish() {
 
 void World::free_removed() {
 	free_slots(shots);
+	option_shots_active = 0;
+	for (const auto &shot : shots) {
+		if ((shot.slot == Slot::ALIVE) && shot.option) {
+			option_shots_active = 1;
+			break;
+		}
+	}
 	free_slots(bullets);
 	free_slots(sparks);
 	free_slots(items);
@@ -183,6 +193,8 @@ void World::play_frame(uint8_t keys) {
 	}
 	draw.truncate(0);
 	free_removed();
+	homing_x = -1;
+	homing_y = -1;
 	if (progress_changed && !boss_active) {
 		enemies_spawn();
 	}

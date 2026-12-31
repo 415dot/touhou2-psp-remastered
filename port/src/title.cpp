@@ -97,13 +97,26 @@ Title::Action Title::update(uint32_t pressed) {
 	case Page::RANK:
 		if (confirmed) {
 			saved.settings.rank = selection;
-			return Action::STARTED;
+			page = Page::SHOTTYPE;
+			selection = saved.settings.shottype;
+			return Action::MOVED;
 		}
 		if (back) {
 			open();
 			return Action::MOVED;
 		}
 		return choose(save::RANKS);
+	case Page::SHOTTYPE:
+		if (confirmed) {
+			saved.settings.shottype = selection;
+			return Action::STARTED;
+		}
+		if (back) {
+			page = Page::RANK;
+			selection = saved.settings.rank;
+			return Action::MOVED;
+		}
+		return choose(3);
 	case Page::SCORES:
 		if (confirmed || back) {
 			open();
@@ -152,6 +165,32 @@ void Title::draw_main() const {
 	} else {
 		hints(CHOOSE);
 	}
+}
+
+void Title::draw_shottype() const {
+	static constexpr const char *NAMES[3] = {
+		"Type A  -  Mobility",
+		"Type B  -  Balanced",
+		"Type C  -  Power",
+	};
+	static constexpr const char *DESCS[3] = {
+		"Fastest movement, wide spread without orb power.",
+		"Balanced speed, homing spread and strong bomb.",
+		"Slowest movement, heavy missiles and high power.",
+	};
+	static constexpr paint::Hint PLAY[] = {
+		{ Button::CIRCLE, "Play" }, { Button::CROSS, "Back" }
+	};
+	constexpr int CENTER = (layout::SCREEN_W / 2);
+	paint::outlined(FONT_LARGE, CENTER, 48, paint::YELLOW, "Shot Type", Align::CENTER);
+	for (int i = 0; i < 3; i++) {
+		paint::outlined(
+			FONT_MEDIUM, CENTER, (104 + (i * 28)),
+			((i == selection) ? paint::WHITE : paint::FADED), NAMES[i], Align::CENTER
+		);
+	}
+	paint::outlined(FONT_SMALL, CENTER, 200, paint::DIM, DESCS[selection], Align::CENTER);
+	hints(PLAY);
 }
 
 void Title::draw_scores() const {
@@ -248,9 +287,11 @@ void Title::draw(const data_file::Picture &picture) {
 			EFFECT_STAR, x, y, (10 + (i % 3) * 5), rgba(0xFFE8F8, (light * 2)), true
 		);
 	}
-	if ((page == Page::SCORES) || (page == Page::SETTINGS)) {
+	if ((page == Page::SHOTTYPE) || (page == Page::SCORES) || (page == Page::SETTINGS)) {
 		paint::rect(0, 0, layout::SCREEN_W, layout::SCREEN_H, 0xC8300818);
-		if (page == Page::SCORES) {
+		if (page == Page::SHOTTYPE) {
+			draw_shottype();
+		} else if (page == Page::SCORES) {
 			draw_scores();
 		} else {
 			draw_settings();

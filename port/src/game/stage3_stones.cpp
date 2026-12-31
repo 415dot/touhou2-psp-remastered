@@ -564,6 +564,13 @@ bool World::stones_update() {
 	stones.timer++;
 	stones_check_hits();
 	stones_draw();
+	for (int i = (Stones::COUNT - 1); i >= 0; i--) {
+		if (stones.stone[i].state == Stones::State::ACTIVE) {
+			homing_x = (stones.stone[i].x + 16);
+			homing_y = (stones.stone[i].y + 16);
+			break;
+		}
+	}
 
 	int removed = 0;
 	for (int i = 0; i < Stones::COUNT; i++) {

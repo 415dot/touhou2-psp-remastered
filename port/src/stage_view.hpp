@@ -49,5 +49,5 @@ private:
 	const data_file::Sheet *tiles = nullptr;
 	const data_file::Sheet *faces = nullptr;
 	const data_file::Sheet *small = nullptr;
-	const data_file::Sheet *bomb_picture = nullptr;
+	const data_file::BombPicture *bomb_pictures[3] = {};
 };

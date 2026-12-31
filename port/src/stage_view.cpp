@@ -53,7 +53,7 @@ constexpr int OPAQUE_COLORS = 0;
 constexpr int SPRITE_COLORS = 1;
 constexpr int SOLID_COLORS = 2;
 constexpr int BOMB_COLORS = (SOLID_COLORS + 16); // without its background
-HardwarePalette palettes[BOMB_COLORS + 1];
+HardwarePalette palettes[BOMB_COLORS + 3];
 
 void set_target(void *buffer, int w, int h) {
 	sceGuDrawBufferList(GU_PSM_8888, buffer, BUFFER_W);
@@ -297,7 +297,9 @@ bool StageView::init() {
 	sprites[2] = { 48, data_file::sheet("sprites48") };
 	faces = data_file::sheet("faces");
 	small = data_file::sheet("small");
-	bomb_picture = data_file::sheet("bomb.picture");
+	bomb_pictures[0] = data_file::bomb_picture("bomb0");
+	bomb_pictures[1] = data_file::bomb_picture("bomb1");
+	bomb_pictures[2] = data_file::bomb_picture("bomb2");
 	mima_seal = data_file::sheet("mima");
 	mima_1 = data_file::sheet("mima1");
 	mima_2 = data_file::sheet("mima2");
@@ -305,7 +307,8 @@ bool StageView::init() {
 	orbs = data_file::sheet("orbs");
 	return (
 		sprites[0].sheet && sprites[1].sheet && sprites[2].sheet && faces && (faces->count == 256) && small &&
-		(small->count == SMALL_COUNT) && bomb_picture && mima_seal && mima_1 && mima_2 && marisa && orbs && set_stage(0)
+		(small->count == SMALL_COUNT) && bomb_pictures[0] && bomb_pictures[1] && bomb_pictures[2] &&
+		mima_seal && mima_1 && mima_2 && marisa && orbs && set_stage(0)
 	);
 }
 
@@ -383,10 +386,12 @@ void StageView::update_palettes(const Palette &palette) {
 			palettes[SOLID_COLORS + i].colors[pixel] = color;
 		}
 	}
-	// The picture's first pixel is its background.
-	const int background = (bomb_picture->pixels()[0] & 15);
-	palettes[BOMB_COLORS] = palettes[OPAQUE_COLORS];
-	palettes[BOMB_COLORS].colors[background] = 0;
+	// Each bomb picture's first pixel is its background.
+	for (int b = 0; b < 3; b++) {
+		const int background = (bomb_pictures[b]->pixels()[0] & 15);
+		palettes[BOMB_COLORS + b] = palettes[OPAQUE_COLORS];
+		palettes[BOMB_COLORS + b].colors[background] = 0;
+	}
 	sceKernelDcacheWritebackRange(palettes, sizeof(palettes));
 }
 
@@ -535,13 +540,22 @@ void StageView::draw_commands(const World &world, float rest) const {
 			draw_health_ring(c, rest);
 			break;
 		case DrawCommand::BOMB_PICTURE: {
-			// Its sheet has unused space on the right.
-			constexpr int BOMB_PICTURE_W = 224;
+			const int which = ((c.value < 3) ? c.value : 0);
+			const data_file::BombPicture &bp = *bomb_pictures[which];
+			const short left = (c.x - PLAYFIELD_LEFT);
+			const short top = (c.y - PLAYFIELD_TOP);
 			auto *v = cell_vertices(1);
-			set_cell(v, *bomb_picture, 0, c.x, c.y);
-			v[1].u = BOMB_PICTURE_W;
-			v[1].x = (v[0].x + BOMB_PICTURE_W);
-			use_sheet(*bomb_picture, BOMB_COLORS);
+			v[0] = { 0, 0, left, top, 0 };
+			v[1] = {
+				short(bp.width), short(bp.height),
+				short(left + bp.width), short(top + bp.height), 0
+			};
+			sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
+			sceGuClutLoad(2, palettes[BOMB_COLORS + which].colors);
+			sceGuTexMode(GU_PSM_T4, 0, 0, GU_TRUE);
+			sceGuTexImage(
+				0, bp.tex_w, ((bp.tex_h <= 256) ? 256 : 512), bp.tex_w, bp.pixels()
+			);
 			sceGuEnable(GU_BLEND);
 			sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
 			sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);

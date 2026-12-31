@@ -502,10 +502,10 @@ static void test_enemies() {
 		world->step(0);
 	}
 	Shot &shot = world->shots[0];
-	shot = { Slot::ALIVE, 0, 52, 0, int16_t(100 * 16), int16_t(80 * 16), 0, 0 };
+	shot = { Slot::ALIVE, 0, 52, 0, false, int16_t(100 * 16), int16_t(80 * 16), 0, 0 };
 	world->step(0);
 	check_equal(enemy->damage, 6, "enemy damage");
-	shot = { Slot::ALIVE, 0, 52, 0, int16_t(100 * 16), int16_t(80 * 16), 0, 0 };
+	shot = { Slot::ALIVE, 0, 52, 0, false, int16_t(100 * 16), int16_t(80 * 16), 0, 0 };
 	world->step(0);
 	check_equal(enemy->killed, true, "enemy is killed");
 	check_equal(int(world->items[0].type), int(ItemType::BOMB), "dropped item");
@@ -697,6 +697,111 @@ static void test_skill_calculation() {
 	check_equal(World::verdict_title_index(9), 11, "verdict 9");
 }
 
+static void test_shottypes_and_bombs() {
+	// Per-shottype movement speeds (Type A: 4.5, Type B: 4, Type C: 3).
+	const StageData data = { 0, &map, &enemies, &text };
+	const auto move_dx = [&](int shottype, uint8_t keys, int frames) {
+		auto w = std::make_unique<World>(data, Rank::NORMAL, 1, 0, shottype);
+		w->phase = Phase::PLAYING;
+		const int start = w->player.left;
+		for (int i = 0; i < frames; i++) {
+			w->step(keys);
+		}
+		return (w->player.left - start);
+	};
+	check_equal(move_dx(1, KEY_RIGHT, 10), 40, "shot B aligned speed 4");
+	check_equal(move_dx(1, (KEY_RIGHT | KEY_SLOW), 10), 20, "shot B slow speed 2");
+	check_equal(move_dx(2, KEY_RIGHT, 10), 30, "shot C aligned speed 3");
+	check_equal(move_dx(2, (KEY_RIGHT | KEY_SLOW), 10), 15, "shot C slow speed 1.5");
+
+	// Shot B spawns main + option shots at level >= 2 and homes at level 9.
+	auto wb = std::make_unique<World>(data, Rank::NORMAL, 1, 0, 1);
+	wb->phase = Phase::PLAYING;
+	wb->player.power = 80;
+	wb->player_set_shot_level();
+	wb->homing_x = 320;
+	wb->homing_y = 100;
+	wb->shots_add(0x34, 0x37);
+	int b_main = 0;
+	int b_opt = 0;
+	bool b_homing_right = false;
+	for (const auto &s : wb->shots) {
+		if (s.slot != Slot::ALIVE) {
+			continue;
+		}
+		if (s.option) {
+			b_opt++;
+		} else {
+			b_main++;
+			if ((s.sprite == 0x32) && (s.vx > 0)) {
+				b_homing_right = true;
+			}
+		}
+	}
+	check_equal(b_main, 4, "shot B level 9 main count");
+	check_equal(b_opt, 6, "shot B level 9 option count");
+	check_equal(b_homing_right ? 1 : 0, 1, "shot B level 9 aims at homing target");
+	check_equal(wb->option_shots_active, 1, "shot B sets option_shots_active");
+
+	// Option shots accelerate upward for B and deal multi-frame damage.
+	wb->shots[10] = {
+		Slot::ALIVE, 1, 0x37, 0, true, int16_t(100 * 16), int16_t(100 * 16), 0, -4
+	};
+	wb->shots_update();
+	check_equal(wb->shots[10].vy, -8, "shot B option accelerates upward");
+	const int dmg1 = wb->hits(96, 96, 32, 32);
+	check_equal((dmg1 > 0) ? 1 : 0, 1, "shot B option hits");
+	check_equal(wb->shots[10].hit, 2, "shot B option shifts to lingering hit");
+
+	// Shot C spawns large rockets (0x7C) and level 9 piercing red lasers (0x31).
+	auto wc = std::make_unique<World>(data, Rank::NORMAL, 1, 0, 2);
+	wc->phase = Phase::PLAYING;
+	wc->player.power = 80;
+	wc->player_set_shot_level();
+	wc->shot_c_cycle = 2; // increments to 3 (% 3 == 0)
+	wc->shots_add(0x7D, 0x3B);
+	int c_large = 0;
+	int c_laser = 0;
+	for (const auto &s : wc->shots) {
+		if ((s.slot == Slot::ALIVE) && !s.option) {
+			c_large += (s.sprite == 0x7C);
+			c_laser += (s.sprite == 0x31);
+		}
+	}
+	check_equal(c_large, 1, "shot C level 9 fires 0x7C rocket");
+	check_equal(c_laser, 4, "shot C level 9 fires 4 piercing lasers");
+	// Laser (sprite 0x31 < 50) pierces through targets without setting hit.
+	wc->shots[1] = {
+		Slot::ALIVE, 0, 0x31, 0, false, int16_t(100 * 16), int16_t(100 * 16), 0, -16
+	};
+	wc->hits(96, 96, 32, 32);
+	check_equal(wc->shots[1].hit, 0, "shot C laser pierces");
+
+	// Bomb B & C durations, picture indices, slowdown, and tone cleanup.
+	for (const int st : { 1, 2 }) {
+		auto w = std::make_unique<World>(data, Rank::NORMAL, 1, 0, st);
+		w->phase = Phase::PLAYING;
+		w->player.bombs = 1;
+		w->bomb_start();
+		bool saw_pic = false;
+		int frames = 0;
+		while (w->bomb.active && (frames < 300)) {
+			w->draw.truncate(0);
+			w->bomb_update();
+			for (const auto &cmd : w->draw) {
+				if ((cmd.kind == DrawCommand::BOMB_PICTURE) && (cmd.value == st)) {
+					saw_pic = true;
+				}
+			}
+			frames++;
+		}
+		check_equal(w->bomb.active ? 1 : 0, 0, "bomb finishes");
+		check_equal(saw_pic ? 1 : 0, 1, "bomb draws its own picture");
+		check_equal(w->slowdown, 1, "bomb restores slowdown");
+		check_equal(w->palette.tone, Palette::TONE_NORMAL, "bomb restores tone");
+	}
+}
+
 int main() {
 	map.length = 20;
 	test_maths();
@@ -719,6 +824,7 @@ int main() {
 	test_stage4_scroll_and_dialogue();
 	test_stage5_mima_and_bounce();
 	test_skill_calculation();
+	test_shottypes_and_bombs();
 	std::printf("game: %s\n", failures ? "FAILED" : "ok");
 	return (failures != 0);
 }

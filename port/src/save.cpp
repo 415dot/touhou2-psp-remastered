@@ -43,7 +43,7 @@ bool read(save::Data &data, const char *path) {
 	if (
 		(s.music_volume > save::VOLUME_MAX) || (s.sound_volume > save::VOLUME_MAX) ||
 		(s.effects > save::EffectLevel::REDUCED) || (s.shake > 1) ||
-		(s.speed_shown > 1) || (s.rank >= save::RANKS)
+		(s.speed_shown > 1) || (s.rank >= save::RANKS) || (s.shottype >= 3)
 	) {
 		return false;
 	}

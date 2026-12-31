@@ -20,11 +20,16 @@ uint32_t input_read() {
 		{ 780, 0 }, { 785, PSP_CTRL_CROSS }, { 840, 0 }, { 845, PSP_CTRL_UP },
 		{ 850, 0 }, { 855, PSP_CTRL_UP }, { 900, 0 }, { 905, PSP_CTRL_CIRCLE },
 		{ 910, 0 }, { 915, PSP_CTRL_DOWN }, { 1080, 0 }, { 1085, PSP_CTRL_CIRCLE },
+		{ 1200, 0 }, { 1205, PSP_CTRL_DOWN }, { 1320, 0 }, { 1325, PSP_CTRL_CIRCLE },
 		{ 1400, 0 }, { 1405, PSP_CTRL_START }, // pauses
 		{ 1580, 0 }, { 1585, PSP_CTRL_DOWN }, { 1760, 0 }, { 1765, PSP_CTRL_UP },
 		{ 1800, 0 }, { 1805, PSP_CTRL_CIRCLE }, // resumes
 #else
-		{ 120, 0 }, { 125, PSP_CTRL_START }, { 180, 0 }, { 185, PSP_CTRL_START },
+		// Start -> Rank -> Shot Type (choose Type B) -> play.
+		{ 120, 0 }, { 125, PSP_CTRL_START },
+		{ 180, 0 }, { 185, PSP_CTRL_START },
+		{ 240, 0 }, { 245, PSP_CTRL_DOWN },
+		{ 300, 0 }, { 305, PSP_CTRL_START },
 #endif
 		{ 0xFFFFFFFF, 0 }, // the test build plays on its own from here
 	};

@@ -36,6 +36,19 @@ struct Sheet {
 };
 static_assert(sizeof(Sheet) == 64);
 
+struct BombPicture {
+	uint16_t width;
+	uint16_t height;
+	uint16_t tex_w;
+	uint16_t tex_h;
+	uint8_t padding[56];
+
+	const uint8_t *pixels() const {
+		return reinterpret_cast<const uint8_t *>(this + 1);
+	}
+};
+static_assert(sizeof(BombPicture) == 64);
+
 enum class Status { OK, MISSING, DAMAGED };
 
 // Loads everything but the songs of the stages into memory.
@@ -49,6 +62,7 @@ bool load_songs(int stage);
 // These return nullptr if the loaded file has no such entry.
 const Picture *picture(const char *name);
 const Sheet *sheet(const char *name);
+const BombPicture *bomb_picture(const char *name);
 const uint32_t *palette(const char *name);
 const EndingText *ending_text();
 const clip::Clip *clip(const char *name);
