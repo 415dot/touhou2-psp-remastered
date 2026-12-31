@@ -1,6 +1,6 @@
 <div align="center">
 
-<img src="tools/converter/th02convert/icon.png" alt="Yin-yang orb" width="128">
+<img src="tools/converter/th02convert/assets/icon.png" alt="Yin-yang orb" width="128">
 
 # Touhou 2 PSP Remastered
 
@@ -115,7 +115,7 @@ converter, and [docs/](docs/README.md) for the decisions and research behind the
 - **English text:** xJeePx, read from your own copy
 - **Game logic:** translated with the help of [ReC98](https://github.com/nmlgc/ReC98)
 - **Logo and cover art files:** uploaded to [SteamGridDB](https://www.steamgriddb.com/game/34915) by Julia
-- **Lettering:** [Shippori Mincho](https://github.com/fontdasu/ShipporiMincho) and [Inter](https://github.com/rsms/inter), SIL Open Font License 1.1
+- **Lettering:** [Shippori Mincho](https://github.com/fontdasu/ShipporiMincho) and [Inter](https://github.com/rsms/inter) in the game, [DotGothic16](https://github.com/fontworks-fonts/DotGothic16) in the setup program, all SIL Open Font License 1.1
 
 The port's code was written with the help of AI.
 

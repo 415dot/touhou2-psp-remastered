@@ -6,26 +6,17 @@ import subprocess
 import sys
 import threading
 import tkinter as tk
+import tkinter.font
 import traceback
 import webbrowser
 from pathlib import Path
-from tkinter import filedialog, messagebox, ttk
+from tkinter import filedialog, messagebox
 
-from . import ConvertError, install
+from . import ConvertError, install, look
 
-PAGE = "#EFE8F7"
-CARD = "#FFFFFF"
-HEADER = "#3A1560"
-TEXT = "#2B1745"
-QUIET = "#6A5886"
-LINE = "#CDBBE3"
-FIELD = "#FAF7FE"
-PLAIN = "#E6DAF3"
-PURPLE = "#7A35B8"
-RED = "#B3264A"
-GREEN = "#1F7A5A"
-YELLOW = "#FFE45C"
-FONT = "Segoe UI" if sys.platform == "win32" else "TkDefaultFont"
+WIDTH, HEIGHT = 760, 728
+LEFT, RIGHT = 26, 734
+WEBSITE = "https://415dot.com"
 
 
 class Cancelled(Exception):
@@ -39,123 +30,219 @@ class Window:
         self.cancel = threading.Event()
         self.busy = False
         self.root = root = tk.Tk()
+        root.withdraw()
         root.title("Touhou 2 PSP Setup")
-        root.configure(bg=PAGE)
-        self.icon = tk.PhotoImage(file=Path(__file__).with_name("icon.png"))
+        # As large as the screen's setting asks for, if that fits on it.
+        self.factor = min(
+            root.winfo_fpixels("1i") / 96, (root.winfo_screenheight() - 90) / HEIGHT
+        )
+        look.load_font()
+        self.letters = look.Lettering(self.factor)
+        self.plain = tkinter.font.Font(family=look.PLAIN, size=-self.scale(13))
+        self.icon = tk.PhotoImage(file=look.ASSETS / "icon.png")
         root.iconphoto(True, self.icon)
+        orb = min((56, 70, 84, 112), key=lambda size: abs(size - self.scale(56)))
+        self.orb = tk.PhotoImage(file=look.ASSETS / f"orb{orb}.png")
         self.game = tk.StringVar()
         self.output = tk.StringVar(value=str(Path.home() / "Desktop" / install.FOLDER))
-        self.state = tk.StringVar(value="Choose your copy of Touhou 2 to begin.")
-        self.output_note = tk.StringVar()
-        self.build_header()
-        self.build_card()
-        self.label(
-            root, "No game files are included or uploaded. Unofficial fan port by 415.",
-            9, QUIET,
-        ).pack(pady=(0, 12))
-        self.output.trace_add("write", lambda *_: self.show_output())
-        self.show_output()
-        root.update_idletasks()
-        root.minsize(root.winfo_reqwidth(), root.winfo_reqheight())
+        self.state = "Choose your copy of Touhou 2 to begin."
+        self.done = 0
+        self.dark = look.load_dark()
+
+        self.canvas = tk.Canvas(
+            root, width=self.scale(WIDTH), height=self.scale(HEIGHT), highlightthickness=0
+        )
+        self.canvas.pack()
+        self.make_widgets()
+        self.paint()
+        self.output.trace_add("write", lambda *_: self.paint_state())
+        root.resizable(False, False)
         root.protocol("WM_DELETE_WINDOW", self.close)
+        root.deiconify()
         root.after(80, self.read_messages)
 
-    def label(self, parent, text, size=10, color=TEXT, bold=False, **more):
-        return tk.Label(
-            parent, text=text, bg=parent["bg"], fg=color, anchor="w",
-            font=(FONT, size, "bold" if bold else "normal"), **more,
+    def scale(self, size):
+        return round(size * self.factor)
+
+    def make_widgets(self):
+        """In the order in which Tab goes through them."""
+        def place(widget, x, y, width=None, height=None, inset=0):
+            more = {}
+            if width:
+                more = {"width": self.scale(width - inset), "height": self.scale(height - 2)}
+            self.canvas.create_window(
+                self.scale(x) + (1 if inset else 0), self.scale(y) + (1 if inset else 0),
+                window=widget, anchor="nw", **more,
+            )
+            return widget
+
+        def button(text, command, x, y, width, primary=False, height=42):
+            return place(look.Button(self, text, command, width, primary, height), x, y)
+
+        def entry(variable, y, width):
+            return place(
+                tk.Entry(
+                    self.root, textvariable=variable, relief="flat", font=self.plain,
+                    highlightthickness=self.scale(1), borderwidth=self.scale(5),
+                ), LEFT + 16, y, width, 40,
+            )
+
+        self.theme_button = button("", self.switch_theme, 614, 50, 120, height=38)
+        self.fields = [entry(self.game, 188, 560)]
+        browse_game = button("Browse", self.pick_game, 618, 187, 100, height=40)
+        self.fields.append(entry(self.output, 304, 424))
+        detect = button("Detect PSP", self.detect, 482, 303, 128, height=40)
+        browse_output = button("Browse", self.pick_output, 618, 303, 100, height=40)
+        self.log = place(
+            tk.Text(
+                self.root, relief="flat", wrap="word", font=self.plain, state="disabled",
+                highlightthickness=self.scale(1), padx=self.scale(8), pady=self.scale(5),
+            ), LEFT + 16, 500, 676, 104,
+        )
+        y = 640
+        self.go = button("Convert & Prepare", self.start, LEFT, y, 178, primary=True)
+        check = button("Check & Fix", self.check, 214, y, 122)
+        update = button("Update PSP", self.update_psp, 346, y, 114)
+        news = button("Check Updates", self.check_updates, 470, y, 136)
+        folder = button("Open Folder", self.open_folder, 616, y, 118)
+        self.locked = [browse_game, detect, browse_output, check, update, news]
+        self.buttons = [self.theme_button, self.go, folder, *self.locked]
+
+    def switch_theme(self):
+        self.dark = not self.dark
+        look.save_dark(self.dark)
+        self.paint()
+
+    def paint(self):
+        self.colors = colors = look.DARK if self.dark else look.LIGHT
+        canvas, scale = self.canvas, self.scale
+        canvas.delete("art")
+
+        def rectangle(x0, y0, x1, y1, fill, edge=None):
+            canvas.create_rectangle(
+                scale(x0), scale(y0), scale(x1) - (1 if edge else 0),
+                scale(y1) - (1 if edge else 0), fill=fill,
+                outline=edge or "", width=1 if edge else 0, tags="art",
+            )
+
+        def shade(x0, y0, x1, y1, kind):
+            look.gradient(
+                canvas, scale(x0), scale(y0), scale(x1), scale(y1), colors[kind], tags="art"
+            )
+
+        def text(x, y, words, color, size=1, anchor="w", tags="art"):
+            return self.letters.draw(
+                canvas, scale(x), scale(y), words, colors[color], size, anchor, tags
+            )
+
+        canvas["bg"] = colors["page"]
+        for at in range(0, WIDTH, 8):
+            rectangle(at, 134, at + 1, HEIGHT, colors["grid"])
+        for at in range(136, HEIGHT, 8):
+            rectangle(0, at, WIDTH, at + 1, colors["grid"])
+
+        shade(0, 0, WIDTH, 28, "bar")
+        link = text(22, 14, "415dotcom", "bar_text", tags=("art", "link"))
+        text(WIDTH - 22, 14, f"v{install.VERSION}", "bar_text", anchor="e")
+        x0, _, x1, y1 = canvas.bbox(link)
+        canvas.create_line(
+            x0, y1 - 1, x1, y1 - 1, fill=colors["bar"][0], tags=("art", "line")
+        )
+        canvas.tag_bind("link", "<Button-1>", lambda _: webbrowser.open(WEBSITE))
+        for event, cursor, color in (
+            ("<Enter>", "hand2", colors["bar_text"]), ("<Leave>", "", colors["bar"][0]),
+        ):
+            canvas.tag_bind("link", event, lambda _, cursor=cursor, color=color: (
+                canvas.configure(cursor=cursor), canvas.itemconfigure("line", fill=color)
+            ))
+
+        shade(0, 28, WIDTH, 119, "header")
+        canvas.create_image(scale(LEFT + 28), scale(73), image=self.orb, tags="art")
+        text(LEFT + 72, 64, "Touhou 2 PSP Setup", "ink", 2)
+        text(LEFT + 73, 94, "Story of Eastern Wonderland", "quiet")
+
+        shade(0, 119, WIDTH, 134, "hinge")
+        rectangle(0, 119, WIDTH, 120, colors["hinge_edge"])
+        rectangle(0, 133, WIDTH, 134, colors["hinge_edge"])
+        for x in (LEFT, RIGHT - 40):
+            shade(x, 120, x + 40, 133, "joint")
+            rectangle(x, 120, x + 1, 133, colors["joint_edge"])
+            rectangle(x + 39, 120, x + 40, 133, colors["joint_edge"])
+
+        for y0, y1, title in (
+            (145, 238, "YOUR GAME"), (256, 382, "MEMORY STICK"), (400, 622, "PROGRESS"),
+        ):
+            rectangle(LEFT + 2, y0 + 2, RIGHT + 2, y1 + 2, colors["shadow"])
+            rectangle(LEFT, y0, RIGHT, y1, colors["panel"], colors["panel_edge"])
+            shade(LEFT + 1, y0 + 1, RIGHT - 1, y0 + 32, "strip")
+            rectangle(LEFT + 1, y0 + 32, RIGHT - 1, y0 + 33, colors["strip_edge"])
+            text(LEFT + 13, y0 + 16, title, "strip_text")
+        text(RIGHT - 13, 161, ".hdi or .zip", "strip_text", anchor="e")
+        canvas.create_text(
+            scale(WIDTH / 2), scale(706), fill=colors["quiet"], font=self.plain, tags="art",
+            text="No game files are included or uploaded. Unofficial fan port by 415.",
         )
 
-    def button(self, parent, text, command, color=PLAIN):
-        ink = TEXT if color == PLAIN else "#FFFFFF"
-        return tk.Button(
-            parent, text=text, command=command, bg=color, fg=ink,
-            activebackground=TEXT, activeforeground="#FFFFFF",
-            disabledforeground="#8C7DA3" if color == PLAIN else "#D9CFE6", relief="flat", borderwidth=0,
-            padx=14, pady=7, cursor="hand2", highlightthickness=2,
-            highlightbackground=parent["bg"], highlightcolor=TEXT,
-            font=(FONT, 10, "normal" if color == PLAIN else "bold"),
+        for field in self.fields:
+            field.configure(
+                bg=colors["field"], fg=colors["ink"], insertbackground=colors["ink"],
+                disabledbackground=colors["off"], disabledforeground=colors["quiet"],
+                highlightbackground=colors["field_edge"], highlightcolor=colors["blue"],
+                selectbackground=colors["blue"], selectforeground=colors["field"],
+            )
+        self.log.configure(
+            bg=colors["field"], fg=colors["ink"], highlightbackground=colors["field_edge"],
+            highlightcolor=colors["blue"], selectbackground=colors["blue"],
+            selectforeground=colors["field"],
         )
+        self.theme_button.text = "Light mode" if self.dark else "Dark mode"
+        for button in self.buttons:
+            button.paint()
+        self.paint_state()
+        if sys.platform == "win32":
+            import ctypes
+            self.root.update_idletasks()
+            dark_title_bar = 20
+            ctypes.windll.dwmapi.DwmSetWindowAttribute(
+                ctypes.windll.user32.GetParent(self.root.winfo_id()), dark_title_bar,
+                ctypes.byref(ctypes.c_int(self.dark)), 4,
+            )
 
-    def build_header(self):
-        header = tk.Frame(self.root, bg=HEADER)
-        header.pack(fill="x")
-        self.small_icon = self.icon.subsample(2)
-        tk.Label(header, image=self.small_icon, bg=HEADER).pack(
-            side="left", padx=(24, 14), pady=12
-        )
-        titles = tk.Frame(header, bg=HEADER)
-        titles.pack(side="left")
-        self.label(
-            titles, f"Touhou 2 PSP Setup  v{install.VERSION}", 16, YELLOW, True
-        ).pack(anchor="w")
-        self.label(
-            titles, "Prepares your own copy of Story of Eastern Wonderland for the PSP",
-            10, "#E9DDF7",
-        ).pack(anchor="w")
-        self.update_button = self.button(header, "Check Updates", self.check_updates)
-        self.update_button.pack(side="right", padx=24)
+    def paint_state(self):
+        """Only what changes during the work."""
+        colors, canvas, scale = self.colors, self.canvas, self.scale
+        canvas.delete("state")
 
-    def field(self, card, title, variable, buttons):
-        self.label(card, title, 10, bold=True).pack(fill="x", padx=20, pady=(16, 5))
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", padx=20)
-        entry = tk.Entry(
-            row, textvariable=variable, bg=FIELD, fg=TEXT, relief="flat", width=62,
-            font=(FONT, 10), highlightthickness=1, highlightbackground=LINE,
-            highlightcolor=PURPLE,
-        )
-        entry.pack(side="left", fill="x", expand=True, ipady=6)
-        made = [entry]
-        for text, command, color in buttons:
-            made.append(self.button(row, text, command, color))
-            made[-1].pack(side="left", padx=(8, 0))
-        return made
+        def text(x, y, words, color):
+            canvas.create_text(
+                scale(x), scale(y), text=look.shorten(words, self.plain, scale(676)),
+                fill=colors[color], font=self.plain, anchor="w", tags=("art", "state"),
+            )
 
-    def build_card(self):
-        card = tk.Frame(self.root, bg=CARD, highlightthickness=1, highlightbackground=LINE)
-        card.pack(fill="both", expand=True, padx=20, pady=16)
-        self.locked = self.field(
-            card, "1. Your copy of the game (the .hdi file, or the .zip it came in)",
-            self.game, [("Browse...", self.pick_game, PLAIN)],
+        if self.output.get().strip():
+            note = f"The game goes to {self.folder()}"
+        else:
+            note = "Choose where the game should go."
+        text(LEFT + 16, 361, note, "quiet")
+        self.letters.draw(
+            canvas, scale(RIGHT - 13), scale(416), f"{round(self.done * 100)}%",
+            colors["strip_text"], anchor="e", tags=("art", "state"),
         )
-        self.locked += self.field(
-            card, "2. Memory stick or folder", self.output,
-            [("Detect PSP", self.detect, GREEN), ("Browse...", self.pick_output, PLAIN)],
+        x0, x1, y0, y1 = scale(LEFT + 16), scale(RIGHT - 16), scale(448), scale(464)
+        canvas.create_rectangle(
+            x0, y0, x1 - 1, y1 - 1, fill=colors["track"], outline=colors["field_edge"],
+            tags=("art", "state"),
         )
-        tk.Label(
-            card, textvariable=self.output_note, bg=CARD, fg=QUIET, anchor="w",
-            font=(FONT, 9),
-        ).pack(fill="x", padx=20, pady=(5, 0))
+        end = x0 + 2 + round((x1 - x0 - 4) * self.done)
+        if self.done:
+            look.gradient(
+                canvas, x0 + 2, y0 + 2, end, y1 - 2, colors["fill"], tags=("art", "state")
+            )
+        text(LEFT + 16, 482, self.state, "ink")
 
-        style = ttk.Style()
-        style.theme_use("clam")
-        style.configure(
-            "TH.Horizontal.TProgressbar", background=PURPLE, troughcolor=PLAIN,
-            bordercolor=PLAIN, lightcolor=PURPLE, darkcolor=PURPLE,
-        )
-        self.bar = ttk.Progressbar(card, style="TH.Horizontal.TProgressbar", maximum=1)
-        self.bar.pack(fill="x", padx=20, pady=(20, 5))
-        tk.Label(
-            card, textvariable=self.state, bg=CARD, fg=TEXT, anchor="w", font=(FONT, 10),
-        ).pack(fill="x", padx=20)
-        self.log = tk.Text(
-            card, height=7, width=80, bg=FIELD, fg=TEXT, relief="flat", wrap="word",
-            font=(FONT, 9), highlightthickness=1, highlightbackground=LINE,
-            padx=8, pady=6, state="disabled",
-        )
-        self.log.pack(fill="both", expand=True, padx=20, pady=(8, 14))
-
-        row = tk.Frame(card, bg=CARD)
-        row.pack(fill="x", padx=20, pady=(0, 18))
-        self.go = self.button(row, "Convert & Prepare", self.start, PURPLE)
-        self.go.pack(side="left")
-        check = self.button(row, "Check & Fix", self.check)
-        check.pack(side="left", padx=8)
-        update = self.button(row, "Update PSP", self.update_psp)
-        update.pack(side="left")
-        self.button(row, "Open Folder", self.open_folder).pack(side="right")
-        self.locked += [check, update, self.update_button]
+    def say(self, text):
+        self.state = text
+        self.paint_state()
 
     # Everything below the next two functions runs in a second thread, so that
     # the window stays alive. Only messages come back.
@@ -166,9 +253,8 @@ class Window:
             return
         self.busy = True
         self.cancel.clear()
-        self.bar["value"] = 0
-        for widget in self.locked:
-            widget["state"] = "disabled"
+        self.done = 0
+        self.lock(True)
 
         def worker():
             try:
@@ -182,26 +268,34 @@ class Window:
 
         threading.Thread(target=worker, daemon=True).start()
 
+    def lock(self, locked):
+        for field in self.fields:
+            field["state"] = "disabled" if locked else "normal"
+        for button in self.locked:
+            button.set(enabled=not locked)
+
     def read_messages(self):
         while not self.messages.empty():
             kind, value = self.messages.get()
             if kind == "progress":
-                self.bar["value"], text = value
-                if text != self.state.get():
-                    self.state.set(text)
+                self.done, text = value
+                if text != self.state:
                     self.write(text)
+                self.say(text)
                 continue
             if kind == "log":
                 self.write(value)
+                continue
+            if kind == "chime":
+                look.play_chime()
                 continue
             if kind == "open":
                 webbrowser.open(value)
                 continue
             self.busy = False
-            for widget in self.locked:
-                widget["state"] = "normal"
-            self.go.configure(text="Convert & Prepare", state="normal")
-            self.state.set(value if kind == "done" else "That did not work.")
+            self.lock(False)
+            self.go.set("Convert & Prepare", True)
+            self.say(value if kind == "done" else "That did not work.")
             self.write(value)
             if kind == "error":
                 messagebox.showerror("Touhou 2 PSP Setup", value)
@@ -221,12 +315,6 @@ class Window:
     def folder(self):
         return install.target_folder(self.output.get().strip())
 
-    def show_output(self):
-        if self.output.get().strip():
-            self.output_note.set(f"The game goes to {self.folder()}")
-        else:
-            self.output_note.set("Choose where the game should go.")
-
     def pick_game(self):
         name = filedialog.askopenfilename(
             title="Your copy of Touhou 2",
@@ -244,7 +332,7 @@ class Window:
         place = install.find_psp()
         if place:
             self.output.set(str(install.target_folder(place)))
-            self.state.set(f"Found a PSP memory stick at {place}")
+            self.say(f"Found a PSP memory stick at {place}")
         else:
             messagebox.showinfo(
                 "Detect PSP",
@@ -256,7 +344,7 @@ class Window:
     def start(self):
         if self.busy:
             self.cancel.set()
-            self.go.configure(text="Cancelling...", state="disabled")
+            self.go.set("Cancelling...", False)
             return
         if not self.game.get().strip():
             messagebox.showinfo(
@@ -269,7 +357,7 @@ class Window:
             )
             return
         source, folder = Path(self.game.get().strip()), self.folder()
-        self.go["text"] = "Cancel"
+        self.go.set("Cancel")
 
         def work():
             self.convert(source, folder, report=self.report)
@@ -282,6 +370,7 @@ class Window:
             if program.resolve() != (folder / install.PROGRAM_FILE).resolve():
                 install.write_file(folder / install.PROGRAM_FILE, program.read_bytes())
             self.messages.put(("progress", (1.0, "Copied the PSP program.")))
+            self.messages.put(("chime", None))
             if folder.parent.name.upper() == "GAME":
                 return "Done. Eject the memory stick, then start the game from the Game menu."
             return f"Done. Copy the {folder.name} folder to PSP/GAME on the memory stick."

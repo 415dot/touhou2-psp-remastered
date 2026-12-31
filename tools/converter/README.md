@@ -63,5 +63,6 @@ They use made-up data, so no game files are needed.
 ## The Windows program
 
 GitHub builds `Touhou2Setup.exe` from `setup.pyw` with PyInstaller, as written in
-[build-setup.yml](../../.github/workflows/build-setup.yml). Its parts are `window.py` (what you see) and `install.py`
-(finding the PSP, copying, checking and updating). The icon is drawn by `tools/art/make_setup_icon.py`.
+[build-setup.yml](../../.github/workflows/build-setup.yml). Its parts are `window.py` (what you see), `look.py` (the DS Lite style of [415dot.com](https://415dot.com)) and
+`install.py` (finding the PSP, copying, checking and updating). `tools/art/make_setup_icon.py` draws the icon, and
+`make_setup_font.py` cuts the DotGothic16 font down to the letters needed.

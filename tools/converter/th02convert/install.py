@@ -12,7 +12,7 @@ from pathlib import Path
 
 from . import ConvertError, pack
 
-VERSION = "1.0"
+VERSION = "1.1"
 REPOSITORY = "Aischii/touhou2-psp-remastered"
 FOLDER = "TH02PSP"
 DATA_FILE = "TH02.DAT"

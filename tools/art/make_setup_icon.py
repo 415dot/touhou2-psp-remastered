@@ -6,7 +6,7 @@ from PIL import Image, ImageDraw
 
 SIZE, SCALE = 128, 8
 LIGHT, DARK, EDGE = (255, 248, 255, 255), (122, 53, 184, 255), (255, 228, 92, 255)
-TARGET = Path(__file__).parents[1] / "converter" / "th02convert"
+TARGET = Path(__file__).parents[1] / "converter" / "th02convert" / "assets"
 
 side = SIZE * SCALE
 picture = Image.new("RGBA", (side, side))
@@ -28,8 +28,10 @@ for direction, body, eye in ((-1, LIGHT, DARK), (1, DARK, LIGHT)):
     y = center + direction * radius / 2
     disc(center, y, radius / 2, body)
     disc(center, y, radius / 7, eye)
-picture = picture.rotate(25, Image.Resampling.BICUBIC).resize(
-    (SIZE, SIZE), Image.Resampling.LANCZOS
-)
+large = picture.rotate(25, Image.Resampling.BICUBIC)
+picture = large.resize((SIZE, SIZE), Image.Resampling.LANCZOS)
+# The window's header, on screens set to 100, 125, 150 and 200%.
+for n in (56, 70, 84, 112):
+    large.resize((n, n), Image.Resampling.LANCZOS).save(TARGET / f"orb{n}.png")
 picture.save(TARGET / "icon.png")
 picture.save(TARGET / "icon.ico", sizes=[(n, n) for n in (16, 32, 48, 64, 128)])

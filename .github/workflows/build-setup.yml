@@ -23,7 +23,7 @@ jobs:
         run: |
           python -m pip install "pyinstaller>=6.10,<7"
           pyinstaller --noconfirm --onefile --windowed --name Touhou2Setup `
-            --icon th02convert/icon.ico --add-data "th02convert/icon.png;th02convert" setup.pyw
+            --icon th02convert/assets/icon.ico --add-data "th02convert/assets;th02convert/assets" setup.pyw
       - uses: actions/upload-artifact@v4
         with:
           name: Touhou2Setup

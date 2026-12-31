@@ -52,6 +52,7 @@ history under the tag `build-8`.
 | Slow consoles | If 60 fps can't be held, effects are reduced first. The game's speed never changes |
 | Logo, icon and XMB music | Team Shanghai Alice's logo and cover from SteamGridDB, and the title theme made from the player's game. Not in the Git history |
 | Credit | "PSP port by 415." on the Settings page. The title screen stays as it was |
+| Setup window | The DS Lite look of 415dot.com, light and dark, with a link to it and its chime when converting is done. Only the orb and the name belong to Touhou 2, so other ports can reuse the window |
 | Later | Practice mode and replays |
 
 ## Consequences to keep in mind
