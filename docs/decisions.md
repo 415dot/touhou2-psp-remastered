@@ -42,8 +42,8 @@ history under the tag `build-8`.
 | Boss health | A thin white ring around the boss that empties clockwise from the top, between dark red lines. Short yellow lines mark where the boss changes its attack. Identical for every boss |
 | Boss emblem | Each boss has a design of its own behind it, only while it attacks: cogwheels for Rika, blades around a flower for Meira. Midbosses have none |
 | Button help | Pictures of the console's buttons, never their names |
-| Music notice | The original's own note symbol in yellow, with the title in white, in the original's place |
-| XMB | Cover art and logo on plain white, like the paper it was drawn on. The first 56 seconds of the title theme play and repeat |
+| Music notice | The original's own note symbol in yellow, with the title in white, at the bottom. Every title, short or long, ends at the right edge of the playfield |
+| XMB | Cover art and logo on plain white, like the paper it was drawn on. The icon moves: it visits Reimu, Marisa and Mima in 8 seconds while petals fall behind them, and starts on the still icon. The first 46 seconds of the title theme play and repeat; music and moving icon share about 500 KB |
 | Pause | All sound stops with the pause menu and goes on from the same place. A button held while resuming does nothing until it is released |
 | Dialogue | The converter breaks the player's text into even lines. Introductions such as "Old Turtle of Wisdom" stand beside the name. Only two wordings are corrected, in `script.py` |
 | Stage music | Only the current stage's two songs are in memory, so that all stages fit a PSP-1000 |

@@ -174,11 +174,15 @@ void hud::draw_messages(const World &world) {
 		}
 		if (world.music_title_frames) {
 			const char *title = text.music_titles[world.music == Music::BOSS];
-			// Where the original shows it, after sliding in.
+			// Every title ends at the right edge, after sliding in.
+			constexpr int NOTE_W = 20;
 			const int n = world.music_title_frames;
-			const int x = (116 + ((n < 16) ? ((16 - n) * (16 - n)) : 0));
+			const int x = (
+				(VIEW_W - 8 - paint::width(FONT_SMALL, title) - NOTE_W)
+				+ ((n < 16) ? ((16 - n) * (16 - n)) : 0)
+			);
 			paint::music_note(x, 251);
-			paint::outlined(FONT_SMALL, (x + 20), 256, paint::WHITE, title);
+			paint::outlined(FONT_SMALL, (x + NOTE_W), 256, paint::WHITE, title);
 		}
 	} else if (world.phase == Phase::DIALOGUE) {
 		if (world.dialogue.text_shown()) {

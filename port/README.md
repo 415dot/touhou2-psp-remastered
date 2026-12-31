@@ -6,6 +6,7 @@
 | Drawing, input, sound and timing for the PSP | `src/` |
 | The port's own textures and lettering | `assets/`, made by `../tools/art/make_assets.py` |
 | Logo, icon and background | `art/`, made by `../tools/art/make_art.py` |
+| Moving icon | `art/ICON1.PMF`, made by `../tools/art/make_icon_video.py` after the music |
 | Music for the console's menu | `art/SND0.AT3`, made by `../tools/art/make_music.py` |
 | Tests that run on the PC | `tests/` |
 

@@ -26,9 +26,11 @@ file(GLOB ASSET_FILES CONFIGURE_DEPENDS ${ASSETS}/*.bin)
 target_compile_definitions(th02_psp PRIVATE ASSETS_DIR="${ASSETS}")
 
 # The logo, icon, background and music are Team Shanghai Alice's work, so they are
-# not part of the repository. See tools/art/make_art.py and make_music.py.
+# not part of the repository. See make_art.py, make_music.py and
+# make_icon_video.py in tools/art.
 set(ART ${CMAKE_SOURCE_DIR}/art)
 set(ICON NULL)
+set(MOVING_ICON NULL)
 set(BACKGROUND NULL)
 set(MUSIC NULL)
 if(EXISTS ${ART}/logo.bin AND EXISTS ${ART}/panel_logo.bin)
@@ -40,6 +42,9 @@ if(EXISTS ${ART}/ICON0.PNG AND EXISTS ${ART}/PIC1.PNG)
 	set(ICON ${ART}/ICON0.PNG)
 	set(BACKGROUND ${ART}/PIC1.PNG)
 endif()
+if(EXISTS ${ART}/ICON1.PMF)
+	set(MOVING_ICON ${ART}/ICON1.PMF)
+endif()
 if(EXISTS ${ART}/SND0.AT3)
 	set(MUSIC ${ART}/SND0.AT3)
 endif()
@@ -48,6 +53,7 @@ set_source_files_properties(src/assets.cpp PROPERTIES OBJECT_DEPENDS "${ASSET_FI
 create_pbp_file(
 	TARGET th02_psp
 	ICON_PATH ${ICON}
+	ANIM_PATH ${MOVING_ICON}
 	BACKGROUND_PATH ${BACKGROUND}
 	PREVIEW_PATH NULL
 	MUSIC_PATH ${MUSIC}
