@@ -145,24 +145,67 @@ void World::bullets_update() {
 		}
 		const int half = ((bullet.pellet ? PELLET_SIZE : BULLET_SIZE) / 2);
 		const int x = (left + half - player.center_x());
-		const int y = (top + half - player.center_y());
-		const bool hit = (bullet.pellet
-			? ((x >= -5) && (x < 5) && (y >= -8) && (y <= 2))
-			: ((x >= -11) && (x < 11) && (y >= -12) && (y <= 8))
-		);
-		if (hit) {
+		const int y = (top + half - player.dot_y());
+		// The original's areas are 10x11 and 22x21 pixels. These are about two
+		// thirds of that, so that a bullet has to touch the dot.
+		const int reach = (bullet.pellet ? 3 : 7);
+		if ((x >= -reach) && (x <= reach) && (y >= -reach) && (y <= reach)) {
 			player.hit = true;
 			bullet.slot = Slot::REMOVED;
-		} else if (bullet.pellet) {
-			draw.small(left, top, SMALL_PELLET, COLOR_WHITE);
-		} else {
-			draw.sprite(left, top, bullet.sprite);
 		}
 	}
 }
 
+// Every layer covers all bullets before the next one starts, so that no glow
+// ever lies on top of a bullet.
+void World::bullets_draw() {
+	const auto each = [&](auto draw_one) {
+		for (const auto &bullet : bullets) {
+			if (bullet.slot == Slot::ALIVE) {
+				const float half = ((bullet.pellet ? PELLET_SIZE : BULLET_SIZE) / 2);
+				draw.moving(bullet.vx, bullet.vy);
+				draw_one(
+					bullet, (to_pixel(bullet.x) + half), (to_pixel(bullet.y) + half)
+				);
+			}
+		}
+	};
+	each([&](const Bullet &b, float x, float y) {
+		const float size = (b.pellet ? 17 : 25);
+		draw.tint(EFFECT_DISC, x, y, size, size, rgba(0x180010, 130));
+	});
+	each([&](const Bullet &b, float x, float y) {
+		const float size = (b.pellet ? 34 : 48);
+		draw.light(
+			EFFECT_GLOW, x, y, size, size, rgba((b.pellet ? 0xFF3C78 : 0xFFA030), 210)
+		);
+	});
+	each([&](const Bullet &b, float x, float y) {
+		const float size = (b.pellet ? 14 : 21);
+		draw.tint(
+			EFFECT_DISC, x, y, size, size, rgba((b.pellet ? 0xE81450 : 0xC04A08), 255)
+		);
+	});
+	each([&](const Bullet &b, float, float) {
+		const int left = to_pixel(b.x);
+		const int top = to_pixel(b.y);
+		if (b.pellet) {
+			draw.small(left, top, SMALL_PELLET, COLOR_WHITE);
+		} else {
+			draw.sprite(left, top, b.sprite);
+		}
+	});
+	draw.still();
+}
+
 void World::bullets_clear() {
 	for (auto &bullet : bullets) {
+		if (bullet.slot == Slot::ALIVE) {
+			const int half = ((bullet.pellet ? PELLET_SIZE : BULLET_SIZE) / 2);
+			effects.bullet_vanishes(
+				(to_pixel(bullet.x) + half), (to_pixel(bullet.y) + half)
+			);
+		}
 		// Bullets removed in this very frame free their slots right away.
 		bullet.slot = ((bullet.slot == Slot::ALIVE) ? Slot::REMOVED : Slot::FREE);
 	}

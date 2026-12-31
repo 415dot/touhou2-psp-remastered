@@ -4,10 +4,6 @@ namespace {
 
 constexpr int BOX_H = 64;
 constexpr int BOX_TOP = (PLAYFIELD_BOTTOM - BOX_H);
-constexpr int BOX_PART = 32;
-constexpr int BOX_COLUMNS = (PLAYFIELD_W / BOX_PART);
-constexpr int BOX_LEFT_COLUMNS = 3;
-constexpr int BOX_BOTTOM_SPRITES = 8;
 constexpr int SLIDE_SPEED = 16;
 constexpr int LINE_LENGTH = 36;
 constexpr int CHARACTERS_START = 6;
@@ -30,6 +26,14 @@ constexpr int BOXES = (sizeof(FACES) / sizeof(FACES[0]));
 
 int World::dialogue_face() const {
 	return FACES[dialogue.box];
+}
+
+const char *World::dialogue_speaker() const {
+	switch (dialogue_face()) {
+	case GENJII: return "Genjii";
+	case RIKA: return "Rika";
+	default: return "Reimu";
+	}
 }
 
 void World::dialogue_start(bool after_boss) {
@@ -106,28 +110,26 @@ bool World::dialogue_update(uint8_t keys) {
 	}
 
 	draw.truncate(d.scene_commands);
-	draw.tiles(PLAYFIELD_LEFT, BOX_TOP, PLAYFIELD_W, BOX_H);
-	player_draw(SPRITE_PLAYER);
-	draw.sprite(player.option_left, player.option_top, SPRITE_OPTION);
-	draw.sprite((player.option_left + 48), player.option_top, SPRITE_OPTION);
-	for (int column = 0; column < BOX_COLUMNS; column++) {
-		const int part = ((column < BOX_LEFT_COLUMNS)
-			? column
-			: ((column < (BOX_COLUMNS - 1)) ? BOX_LEFT_COLUMNS : (BOX_LEFT_COLUMNS + 1))
-		);
-		const int x = (d.box_left + (column * BOX_PART));
-		if (
-			(x >= (PLAYFIELD_LEFT - SLIDE_SPEED)) &&
-			(x <= (PLAYFIELD_RIGHT - SLIDE_SPEED))
-		) {
-			const int sprite = (SPRITE_DIALOGUE_BOX + part);
-			draw.sprite(x, BOX_TOP, sprite);
-			draw.sprite(x, (BOX_TOP + BOX_PART), (sprite + BOX_BOTTOM_SPRITES));
-		}
+	// She may have been blinking in the last frame.
+	draw.sprite(player.left, player.top, SPRITE_PLAYER);
+	constexpr uint32_t GOLD = 0xDEB25C;
+	const int left = ((d.box_left < PLAYFIELD_LEFT)
+		? PLAYFIELD_LEFT
+		: d.box_left
+	);
+	const int right = (d.box_left + PLAYFIELD_W);
+	const int w = (((right > PLAYFIELD_RIGHT) ? PLAYFIELD_RIGHT : right) - left);
+	if (w > 0) {
+		draw.veil(left, (BOX_TOP - 4), w, (BOX_H + 4), rgba(0x28060E, 222));
+		draw.veil(left, (BOX_TOP - 4), w, 2, rgba(GOLD, 255));
+		draw.veil(left, (BOX_TOP - 1), w, 1, rgba(GOLD, 120));
 	}
 	if (
 		(d.part != Dialogue::Part::SLIDE_IN) && (d.part != Dialogue::Part::SLIDE_OUT)
 	) {
+		draw.veil(
+			(PLAYFIELD_LEFT + 6), (BOX_TOP + 6), 52, 52, rgba(GOLD, 255)
+		);
 		draw.face((PLAYFIELD_LEFT + 8), (BOX_TOP + 8), dialogue_face());
 	}
 	return false;

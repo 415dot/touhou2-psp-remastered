@@ -3,7 +3,6 @@
 namespace {
 
 constexpr int SPARK_SIZE = 8;
-constexpr int CELS = 8;
 constexpr int AGE_MAX = 48;
 constexpr int GRAVITY = 1;
 constexpr int COUNT = 64;
@@ -60,10 +59,18 @@ void World::sparks_update() {
 			(top >= PLAYFIELD_BOTTOM) || (top <= (PLAYFIELD_TOP - SPARK_SIZE))
 		) {
 			spark.slot = Slot::REMOVED;
-		} else if (spark.sprite) {
-			draw.small(left, top, (SMALL_SPARK + (spark.age % CELS)), COLOR_SPARK);
 		} else {
-			draw.box(left, top, 1, 1, COLOR_SPARK);
+			draw.moving(spark.vx, spark.vy);
+			const int alpha = (230 - ((spark.age * 200) / AGE_MAX));
+			if (spark.sprite) {
+				draw.light(
+					EFFECT_STAR, (left + 4), (top + 4), 20, 20, rgba(0xFFD8A0, alpha),
+					(spark.age << 10)
+				);
+			} else {
+				draw.light(EFFECT_GLOW, left, top, 9, 9, rgba(0xFFC070, alpha));
+			}
 		}
 	}
+	draw.still();
 }

@@ -41,6 +41,10 @@ void World::lasers_update() {
 			continue;
 		}
 		if (laser.charge_cel < CHARGE_CELS) {
+			const float size = (90 - (laser.charge_cel * 14));
+			draw.light(
+				EFFECT_RING, laser.x, laser.y, size, size, rgba(0xFF6080, 170)
+			);
 			draw.sprite(
 				(laser.x - 8), (laser.y - 8), (SPRITE_LASER_CHARGE + laser.charge_cel)
 			);
@@ -71,6 +75,16 @@ void World::lasers_update() {
 				continue;
 			}
 		}
+		if (laser.state == LASER_ACTIVE) {
+			const float center = (laser.x + 8);
+			const float h = (PLAYFIELD_BOTTOM - laser.y);
+			const float pulse = ((stage_frame & 2) ? 54 : 48);
+			draw.light(
+				EFFECT_STREAK, center, (laser.y + (h / 2)), (h * 2.4f), pulse,
+				rgba(0xFF4070, 200), 0x4000
+			);
+			draw.light(EFFECT_GLOW, center, laser.y, 70, 70, rgba(0xFF6080, 220));
+		}
 		if (laser.state <= LASER_ACTIVE) {
 			draw.sprite(laser.x, laser.y, (SPRITE_LASER_TOP + laser.state));
 		}
@@ -79,7 +93,8 @@ void World::lasers_update() {
 		}
 		if (
 			(laser.state == LASER_ACTIVE) && !player.hit &&
-			(player.left > (laser.x - 24)) && (player.left < (laser.x + 8)) &&
+			// Two thirds of the original's width, like the bullets.
+			(player.left > (laser.x - 18)) && (player.left < (laser.x + 2)) &&
 			(player.top >= laser.y)
 		) {
 			player.hit = true;

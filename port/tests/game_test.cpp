@@ -2,6 +2,7 @@
 // made-up stage, so no game files are needed.
 #include <cstdio>
 #include <cstring>
+#include <initializer_list>
 #include <memory>
 
 #include "../src/game/world.hpp"
@@ -75,6 +76,93 @@ static void test_movement() {
 	check_equal(top((KEY_LEFT | KEY_RIGHT | KEY_UP), 5), 336, "three directions");
 	check_equal(
 		moved((KEY_UP | KEY_RIGHT), 1)->player.sprite, SPRITE_PLAYER_RIGHT, "sprite"
+	);
+}
+
+static void test_slow_movement() {
+	const auto left = [](uint8_t k, int n) {
+		return moved((k | KEY_SLOW), n)->player.left;
+	};
+	check_equal(left(KEY_LEFT, 4), (208 - 9), "slow, 4 frames");
+	check_equal(left(KEY_LEFT, 40), (208 - 90), "half as fast as usual");
+	check_equal(left((KEY_UP | KEY_LEFT), 40), (208 - 70), "slow diagonal");
+	auto world = playing();
+	world->player.power = 80;
+	world->player_set_shot_level();
+	world->step(KEY_SHOT | KEY_SLOW);
+	auto usual = playing();
+	usual->player.power = 80;
+	usual->player_set_shot_level();
+	usual->step(KEY_SHOT);
+	check_equal(world->shots[4].vx, usual->shots[4].vx, "shots stay the same");
+}
+
+static void test_hit_areas() {
+	// Counts where a resting bullet hits, one pixel at a time.
+	const auto area = [](bool pellet, bool columns) {
+		int count = 0;
+		for (int i = -30; i <= 30; i++) {
+			auto world = playing();
+			const Player &p = world->player;
+			const int half = (pellet ? 4 : 8);
+			const int x = (p.center_x() - half + (columns ? i : 0));
+			const int y = (p.dot_y() - half + (columns ? 0 : i));
+			world->bullets[0] = {
+				Slot::ALIVE, pellet, SPRITE_BULLET_BEIGE, int16_t(x * 16),
+				int16_t(y * 16), 0, 0
+			};
+			world->bullets_update();
+			count += world->player.hit;
+		}
+		return count;
+	};
+	check_equal(area(true, true), 7, "width that a pellet hits");
+	check_equal(area(true, false), 7, "height that a pellet hits");
+	check_equal(area(false, true), 15, "width that a bullet hits");
+	check_equal(area(false, false), 15, "height that a bullet hits");
+}
+
+static void test_late_bomb() {
+	const auto bomb_after = [](int frames, int bombs) {
+		auto world = playing();
+		world->player.bombs = bombs;
+		world->player.hit = true;
+		for (int i = 0; i < frames; i++) {
+			world->step(KEY_LEFT);
+		}
+		check_equal(world->player.left, 208, "can't move after a hit");
+		for (int i = 0; i < 40; i++) {
+			world->step(KEY_BOMB);
+		}
+		return world;
+	};
+	for (const int frames : { 0, 1, Player::LATE_BOMB_FRAMES }) {
+		const auto world = bomb_after(frames, 3);
+		check_equal(world->stage_misses, 0, "saved by a late bomb");
+		check_equal(world->player.bombs, 2, "the bomb is used up");
+	}
+	const auto late = bomb_after((Player::LATE_BOMB_FRAMES + 1), 3);
+	check_equal(late->stage_misses, 1, "too late for a bomb");
+	check_equal(bomb_after(2, 0)->stage_misses, 1, "no bomb left");
+}
+
+static void test_movement_data() {
+	auto world = playing();
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 32);
+	world->step(KEY_LEFT);
+	bool pellet = false;
+	bool player = false;
+	for (const DrawCommand &c : world->draw) {
+		pellet |= ((c.kind == DrawCommand::SMALL) && (c.dy == 32));
+		player |= ((c.kind == DrawCommand::SPRITE) && (c.dx == (-5 * 16)));
+	}
+	check_equal(pellet, true, "a pellet knows its movement");
+	check_equal(player, true, "so does the player");
+	// Nothing may cover bullets except for the dot.
+	const DrawCommand *last = (world->draw.end() - 1);
+	check_equal(int(last->kind), int(DrawCommand::TINT), "the dot is on top");
+	check_equal(
+		int(last[-3].kind), int(DrawCommand::SMALL), "bullets are right below"
 	);
 }
 
@@ -156,7 +244,7 @@ static void test_miss() {
 	while (world->player.hit && (frames < 1000)) {
 		world->step(0);
 		frames++;
-		if (frames == 24) {
+		if (frames == (24 + 8)) {
 			check_equal(world->player.power, 32, "power after a miss");
 			int items = 0;
 			for (const auto &item : world->items) {
@@ -165,7 +253,7 @@ static void test_miss() {
 			check_equal(items, 5, "items after a miss");
 		}
 	}
-	check_equal(frames, 68, "frames of a miss");
+	check_equal(frames, (68 + 8), "frames of a miss");
 	check_equal(world->player.lives, 1, "lives after a miss");
 	check_equal(world->player.bombs, 3, "bombs after a miss");
 	check_equal(world->player.top, 318, "position after a miss");
@@ -174,7 +262,7 @@ static void test_miss() {
 	world->player.lives = 0;
 	world->player.invincible_frames = 0;
 	world->player.hit = true;
-	for (int i = 0; i < 30; i++) {
+	for (int i = 0; i < (30 + 8); i++) {
 		world->step(0);
 	}
 	check_equal(int(world->phase), int(Phase::GAME_OVER), "game over");
@@ -287,6 +375,10 @@ int main() {
 	map.length = 20;
 	test_maths();
 	test_movement();
+	test_slow_movement();
+	test_hit_areas();
+	test_late_bomb();
+	test_movement_data();
 	test_scrolling();
 	test_shots();
 	test_bullets();

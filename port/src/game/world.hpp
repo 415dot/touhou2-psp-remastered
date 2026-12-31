@@ -3,6 +3,7 @@
 #include <cstdint>
 
 #include "draw_list.hpp"
+#include "effects.hpp"
 #include "maths.hpp"
 #include "palette.hpp"
 #include "playfield.hpp"
@@ -20,6 +21,7 @@ enum Key : uint8_t {
 	KEY_RIGHT = (1 << 3),
 	KEY_SHOT = (1 << 4),
 	KEY_BOMB = (1 << 5),
+	KEY_SLOW = (1 << 6), // not in the original
 	KEYS_MOVEMENT = (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT),
 };
 
@@ -82,16 +84,23 @@ struct Player {
 	int left = LEFT_START;
 	int top = TOP_START;
 	int left_before = LEFT_START; // in the previous frame
+	int top_before = TOP_START;
 	int option_left = 0; // of the left option
 	int option_top = 0;
+	int option_left_before = 0;
+	int option_top_before = 0;
 	int sprite = SPRITE_PLAYER;
-	bool odd_frame = false;
+	uint8_t frame = 0; // counts to 4
 
 	int lives = 2; // not counting the current one
 	int bombs = 3;
 	int power = 1;
 	int power_overflow = 0;
 	int shot_level = 0;
+
+	// Not in the original: a bomb right after being hit still saves her.
+	static constexpr int LATE_BOMB_FRAMES = 8;
+	int hit_frames = 0;
 
 	bool hit = false;
 	bool missing = false; // from being hit until respawning is over
@@ -105,6 +114,8 @@ struct Player {
 
 	int center_x() const { return (left + (W / 2)); }
 	int center_y() const { return (top + (H / 2)); }
+	// The dot that bullets must not touch.
+	int dot_y() const { return (center_y() - 3); }
 };
 
 struct Shot {
@@ -119,9 +130,6 @@ struct Bomb {
 	bool active = false;
 	bool opening = false; // the circle that every bomb starts with
 	int frame = 0;
-	Palette::Color color_0_before, color_3_before;
-
-	struct Particle { int16_t x, y; uint8_t age; } particles[32] = {};
 };
 
 struct Bullet {
@@ -212,6 +220,8 @@ struct Boss {
 	uint8_t angle = 0;
 	bool defeated = false;
 	int explosion_frame = 0;
+	int circle_frame = 0; // how long the magic circle has been there
+	int x_before = 0, y_before = 0;
 };
 
 enum class Phase : uint8_t {
@@ -273,10 +283,11 @@ struct World {
 
 	uint32_t stage_frame = 0;
 	int slowdown = 1; // screen refreshes per frame
-	int shake = 0; // pixels to the left
+	float shake = 0; // largest distance in pixels
 
 	Palette palette;
 	DrawList draw;
+	Effects effects;
 	SoundEffects sounds;
 	int sound_started = SoundEffects::NONE;
 	Music music = Music::STAGE;
@@ -341,6 +352,7 @@ struct World {
 	void player_miss_update();
 	void player_shoot(uint8_t keys);
 	void player_draw(int sprite);
+	void player_draw_dot();
 	void player_set_shot_level();
 
 	// shots.cpp
@@ -353,6 +365,7 @@ struct World {
 	void bomb_start();
 	void bomb_update();
 	bool bomb_reimu_a();
+	void bomb_draw_reimu_a();
 
 	// bullets.cpp
 	void bullets_add(
@@ -364,6 +377,7 @@ struct World {
 		bullets_add(left, top, angle, group, speed, 0);
 	}
 	void bullets_update();
+	void bullets_draw();
 	void bullets_clear();
 
 	// sparks.cpp
@@ -407,6 +421,9 @@ struct World {
 
 	// midboss1.cpp
 	void midboss_update();
+	void boss_draw_circle(int center_x, int center_y);
+	// Of the midboss or boss, from 0 to 1.
+	float boss_health() const;
 
 	// rika.cpp
 	void rika_start();
@@ -420,5 +437,6 @@ struct World {
 	void dialogue_start(bool after_boss);
 	bool dialogue_update(uint8_t keys); // returns true at its end
 	int dialogue_face() const;
+	const char *dialogue_speaker() const;
 	void bonus_start();
 };

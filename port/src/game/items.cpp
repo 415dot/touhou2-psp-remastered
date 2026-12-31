@@ -6,6 +6,7 @@ constexpr int ITEM_SIZE = 16;
 constexpr int GRAVITY = 1;
 constexpr int MISS_ITEMS = 5;
 constexpr int OVERFLOW_MAX = 42;
+constexpr uint32_t GLOWS[5] = { 0xFF4040, 0x5090FF, 0x60E070, 0xFF6040, 0xFF60C0 };
 constexpr uint16_t OVERFLOW_POINTS[OVERFLOW_MAX + 1] = {
 	1, 1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 20, 30, 40, 50, 60, 70, 80, 90, 100,
 	150, 200, 250, 300, 350, 400, 450, 500, 550, 600, 650, 700, 750, 800, 850,
@@ -139,6 +140,7 @@ void World::item_collect(Item &item, int top) {
 	);
 	item.slot = Slot::REMOVED;
 	sounds.play(SOUND_ITEM);
+	effects.item_taken((item.left + 8), (top + 8), GLOWS[int(item.type)]);
 }
 
 void World::items_update() {
@@ -178,8 +180,14 @@ void World::items_update() {
 			item_collect(item, top);
 			continue;
 		}
+		draw.moving(((item.vy <= 0) ? (item.vx * 16) : 0), item.vy);
+		draw.light(
+			EFFECT_GLOW, (item.left + 8), (top + 8), 32, 32,
+			rgba(GLOWS[int(item.type)], 130)
+		);
 		draw.sprite(item.left, top, SPRITES[int(item.type)]);
 	}
+	draw.still();
 	point_numbers_update();
 }
 

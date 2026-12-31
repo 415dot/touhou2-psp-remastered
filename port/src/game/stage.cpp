@@ -131,10 +131,15 @@ void World::play_frame(uint8_t keys) {
 		midboss_update();
 	}
 	player_update();
+	// Effects stay behind everything that can hit the player.
+	sparks_update();
+	effects.update(draw);
 	items_update();
 	lasers_update();
 	bullets_update();
-	sparks_update();
+	bullets_draw();
+	player_draw_dot();
+	shake *= 0.9f;
 	scroll_finish();
 
 	if (phase == Phase::GAME_OVER) {
@@ -168,6 +173,9 @@ void World::finish_frame() {
 }
 
 void World::step(uint8_t keys) {
+	if (phase != Phase::PLAYING) {
+		keys &= ~KEY_SLOW; // "any key" only means the original's
+	}
 	sound_started = SoundEffects::NONE;
 	switch (phase) {
 	case Phase::ENTERING:
@@ -224,6 +232,8 @@ void World::continue_game() {
 	bullets_clear();
 	draw.truncate(0);
 	palette.tone = Palette::TONE_NORMAL;
+	effects.clear();
+	shake = 0;
 	continued = true;
 	phase = Phase::ENTERING;
 	phase_frame = 0;

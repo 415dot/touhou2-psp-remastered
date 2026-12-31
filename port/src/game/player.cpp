@@ -36,15 +36,25 @@ void World::player_control(uint8_t keys) {
 	// The original alternates between two pictures, and moves the fastest type
 	// one pixel less in every second one: 4.5 pixels on average, or 3.5 per
 	// axis on diagonals.
-	const bool shorter = player.odd_frame;
-	player.odd_frame = !player.odd_frame;
+	const uint8_t frame = player.frame;
+	player.frame = ((frame + 1) & 3);
 	player.left_before = player.left;
+	player.top_before = player.top;
+	player.option_left_before = player.option_left;
+	player.option_top_before = player.option_top;
 
 	if (
 		player.invincible_through_bomb ||
 		(player.invincible_frames && !player.missing)
 	) {
 		player.hit = false;
+	}
+	if (player.hit && !player.missing && player.bombs && (keys & KEY_BOMB)) {
+		bomb_start();
+		if (bomb.active) {
+			player.hit = false;
+			player.hit_frames = 0;
+		}
 	}
 	if (player.hit) {
 		return;
@@ -68,7 +78,12 @@ void World::player_control(uint8_t keys) {
 	if (x) {
 		player.sprite = ((x < 0) ? SPRITE_PLAYER_LEFT : SPRITE_PLAYER_RIGHT);
 	}
-	if (shorter) {
+	if (keys & KEY_SLOW) {
+		// Half as fast: 2.25 pixels on average, or 1.75 on diagonals.
+		const int longer = ((x && y) ? -1 : +1);
+		x = (sign(x) * (2 + ((frame == 3) ? longer : 0)));
+		y = (sign(y) * (2 + ((frame == 3) ? longer : 0)));
+	} else if (frame & 1) {
 		x -= sign(x);
 		y -= sign(y);
 	}
@@ -140,7 +155,29 @@ void World::player_shoot(uint8_t keys) {
 }
 
 void World::player_draw(int sprite) {
+	draw.moving(
+		((player.left - player.left_before) * 16),
+		((player.top - player.top_before) * 16)
+	);
 	draw.sprite(player.left, player.top, sprite);
+	draw.still();
+}
+
+// Goes on top of everything else.
+void World::player_draw_dot() {
+	if (player.missing && player.hit) {
+		return;
+	}
+	const float x = player.center_x();
+	const float y = player.dot_y();
+	draw.moving(
+		((player.left - player.left_before) * 16),
+		((player.top - player.top_before) * 16)
+	);
+	draw.tint(EFFECT_DISC, x, y, 12, 12, rgba(0x500010, 230));
+	draw.tint(EFFECT_DISC, x, y, 10, 10, rgba(0xFF2848, 255));
+	draw.tint(EFFECT_DISC, x, y, 6, 6, rgba(0xFFFFFF, 255));
+	draw.still();
 }
 
 void World::player_update() {
@@ -158,14 +195,26 @@ void World::player_update() {
 		player_miss_update();
 		return;
 	}
+	player.hit_frames = 0;
 	if ((player.invincible_frames & 3) < 3) {
 		player_draw(player.sprite);
 	}
 	if (player.power >= OPTION_POWER_MIN) {
+		draw.moving(
+			((player.option_left - player.option_left_before) * 16),
+			((player.option_top - player.option_top_before) * 16)
+		);
+		for (int i = 0; i < 2; i++) {
+			draw.light(
+				EFFECT_GLOW, (player.option_left + 8 + (i * OPTION_DISTANCE)),
+				(player.option_top + 8), 34, 34, rgba(0xFF5060, 120)
+			);
+		}
 		draw.sprite(player.option_left, player.option_top, SPRITE_OPTION);
 		draw.sprite(
 			(player.option_left + OPTION_DISTANCE), player.option_top, SPRITE_OPTION
 		);
+		draw.still();
 	}
 }
 
@@ -179,7 +228,15 @@ void World::player_miss_update() {
 	};
 
 	if (p.miss_frame == 0) {
-		sounds.play(SOUND_MISS);
+		if (p.hit_frames == 0) {
+			sounds.play(SOUND_MISS);
+			effects.player_hit(p.center_x(), p.dot_y());
+		}
+		if (p.hit_frames++ < Player::LATE_BOMB_FRAMES) {
+			player_draw(p.sprite);
+			return;
+		}
+		p.hit_frames = 0;
 		p.missing = true;
 		stage_misses++;
 		score_commit();
@@ -199,6 +256,7 @@ void World::player_miss_update() {
 			}
 		}
 		burst(32);
+		effects.player_hit(p.center_x(), p.center_y());
 		if (p.lives == 0) {
 			p.miss_frame = 0;
 			items_add_miss(true);

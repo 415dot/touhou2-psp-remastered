@@ -21,6 +21,7 @@ void World::rika_start() {
 	boss.frame = frame;
 	boss.x = (PLAYFIELD_CENTER_X - (RIKA_W / 2));
 	boss.y = RIKA_TOP;
+	boss.x_before = boss.x;
 	boss.sprite = SPRITE_RIKA;
 	boss.state = RIKA_FLOATS;
 	stage_frame = 0;
@@ -140,6 +141,9 @@ bool World::rika_update() {
 		return rika_explode();
 	}
 	rika_move();
+	boss_draw_circle((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
+	draw.moving(((boss.x - boss.x_before) * 16), 0);
+	boss.x_before = boss.x;
 	const int damage = hits(boss.x, RIKA_TOP, RIKA_W, RIKA_H);
 	if (damage) {
 		boss.damage += damage;
@@ -154,46 +158,53 @@ bool World::rika_update() {
 	} else {
 		draw.sprite(boss.x, boss.y, boss.sprite);
 	}
+	draw.still();
 	rika_attack();
 	return false;
 }
 
 bool World::rika_explode() {
-	sparks_add((boss.x + 32), (PLAYFIELD_TOP + 112), 50, 2, false);
-	const int sprite = (SPRITE_EXPLOSION + ((boss.explosion_frame - 32) / 8));
+	constexpr int FRAME_BURST = 32;
+	const int n = boss.explosion_frame;
+	const int center_x = (boss.x + (RIKA_W / 2));
+	sparks_add(center_x, (PLAYFIELD_TOP + 112), 50, 2, false);
 	boss.explosion_frame++;
 	if (boss.explosion_frame >= EXPLOSION_FRAMES) {
 		boss.explosion_frame = 0;
 		return true;
 	}
-	if (boss.frame < 32) {
+	if (n < FRAME_BURST) {
 		draw.sprite(boss.x, boss.y, boss.sprite);
-	} else {
-		draw.zoomed(boss.x, (boss.y + 16), sprite, 2);
 	}
-	boss_explosion((boss.x + 24), BULLET_TOP);
+	if ((n < FRAME_BURST) ? !(n & 3) : !(n & 7)) {
+		effects.boss_burns(center_x, (boss.y + (RIKA_H / 2)));
+	}
+	boss_explosion(center_x, (boss.y + (RIKA_H / 2)));
 	return false;
 }
 
+// Keeps the original's timing, sounds and slow motion.
 void World::boss_explosion(int center_x, int center_y) {
 	constexpr int FRAMES_GATHER = 32;
-	constexpr uint8_t TILT = 0x20;
 	int frame = boss.explosion_frame;
 	if (frame < FRAMES_GATHER) {
 		if (frame == 1) {
 			sounds.play(SOUND_BOSS_DEFEATED);
 		}
-		if (frame < 30) {
-			const int radius = (240 - (frame * 8));
-			const int size = ((radius >> 6) + 1);
-			const int color = ((frame & 1) ? COLOR_WHITE : 4);
-			for (int i = 0; i < 128; i++) {
-				const uint8_t angle = (i * 2);
-				const int x = (center_x + 7 + polar(angle, radius).x);
-				const int y = (center_y + polar((angle + TILT), radius).y);
-				draw.box(x, y, size, size, color);
-			}
-		}
+		const float rest = (float(FRAMES_GATHER - frame) / FRAMES_GATHER);
+		const int alpha = int(230 * (1 - rest));
+		draw.light(
+			EFFECT_RING, center_x, center_y, (460 * rest), (460 * rest),
+			rgba(0xFFC860, alpha)
+		);
+		draw.light(
+			EFFECT_RING, center_x, center_y, (330 * rest), (330 * rest),
+			rgba(0xFF5078, alpha)
+		);
+		draw.light(
+			EFFECT_GLOW, center_x, center_y, (60 + (120 * (1 - rest))),
+			(60 + (120 * (1 - rest))), rgba(0xFFFFFF, alpha)
+		);
 		return;
 	}
 	frame -= FRAMES_GATHER;
@@ -202,28 +213,10 @@ void World::boss_explosion(int center_x, int center_y) {
 	}
 	if (frame == 0) {
 		sounds.play(SOUND_BOSS_EXPLOSION);
+		effects.boss_bursts(center_x, center_y);
+		shake = 6;
 	}
-	slowdown = 1;
-	if (frame >= 24) {
-		return;
-	}
-	for (int i = 0; i < 64; i++) {
-		const uint8_t angle = ((i * 4) + frame);
-		const int x = (center_x + polar(angle, (frame * 16)).x);
-		const int y = (center_y + polar((angle + TILT), (frame * 16)).y);
-		if (
-			(x > (PLAYFIELD_LEFT - 16)) && (x < PLAYFIELD_RIGHT) &&
-			(y > (PLAYFIELD_TOP - 16)) && (y < PLAYFIELD_BOTTOM)
-		) {
-			draw.sprite(x, y, (SPRITE_BOSS_EXPLOSION + (frame / 6)));
-		}
-	}
-	slowdown = 2;
-	if (frame <= 8) {
-		palette.tone = (Palette::TONE_NORMAL + (70 * (frame & 1)));
-	}
-	if (frame <= 20) {
-		shake = ((frame & 1) * 16);
-		slowdown = 3;
-	}
+	slowdown = ((frame >= 24) ? 1 : ((frame <= 20) ? 3 : 2));
+	// One soft flash instead of flickering.
+	palette.tone = (Palette::TONE_NORMAL + ((frame < 20) ? ((20 - frame) * 2) : 0));
 }

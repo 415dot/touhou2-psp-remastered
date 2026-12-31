@@ -106,7 +106,12 @@ void World::shots_update() {
 			continue;
 		}
 		shot.blink++;
+		draw.moving(shot.vx, shot.vy);
 		if (!shot.hit) {
+			draw.light(
+				EFFECT_GLOW, (left + 8), (top + 8), 22, 34, rgba(0xFF7060, 110)
+			);
+
 			const bool blinking = (shot.sprite >= BLINKING_SPRITE_MIN);
 			draw.sprite(left, top, (shot.sprite + (blinking && (shot.blink & 1))));
 		} else if (shot.hit > HIT_CELS) {
@@ -118,6 +123,7 @@ void World::shots_update() {
 			}
 		}
 	}
+	draw.still();
 }
 
 int World::hits(int left, int top, int w, int h) {
@@ -144,6 +150,7 @@ int World::hits(int left, int top, int w, int h) {
 			damage += DAMAGE_BY_LEVEL[player.shot_level];
 		}
 		sparks_add(x, y, 30, 1, false);
+		effects.shot_hit((x + 8), (y + 8));
 	}
 	if (bomb.active && !(stage_frame & 1)) {
 		damage++;

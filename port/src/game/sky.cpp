@@ -44,13 +44,19 @@ void World::sky_update() {
 		if (petal.x < PLAYFIELD_LEFT) {
 			petal.slot = Slot::REMOVED;
 		} else if ((petal.y < PLAYFIELD_BOTTOM) && (petal.x < PLAYFIELD_RIGHT)) {
-			draw.box(petal.x, petal.y, 2, 2, COLOR_PETAL);
+			draw.moving((-petal.speed * 16), (petal.speed * 16));
+			draw.tint(
+				EFFECT_DISC, petal.x, petal.y, (4 + petal.speed), 4,
+				rgba(0xFFC8DC, 220), ((petal.y + petal.speed) << 9)
+			);
 		}
 	}
+	draw.still();
 
 	lightning_frame++;
 	if ((lightning_frame >= lightning_at) && (lightning_frame < (lightning_at + 8))) {
-		palette.tone = ((lightning_frame & 1) ? 140 : Palette::TONE_NORMAL);
+		// One soft flash instead of flickering.
+		palette.tone = (140 - ((lightning_frame - lightning_at) * 6));
 		if (lightning_frame == (lightning_at + 7)) {
 			palette.tone = Palette::TONE_NORMAL;
 			lightning_at += ((random.next16() & 0x3FF) + 20);

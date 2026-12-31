@@ -282,6 +282,8 @@ void World::enemies_update() {
 			continue;
 		}
 		const EnemyTemplate &t = data.enemies->templates[e.kind];
+		const int x_before = e.x;
+		const int y_before = e.y;
 		if (!e.killed) {
 			// A damaged script could go on forever.
 			int commands = 0;
@@ -299,6 +301,7 @@ void World::enemies_update() {
 			e.slot = Slot::REMOVED;
 			continue;
 		}
+		draw.moving(((e.x - x_before) * 16), ((e.y - y_before) * 16));
 		e.age++;
 		if (
 			t.cels && (e.cel_mode == CEL_LOOPING) && t.cel_frames &&
@@ -314,23 +317,20 @@ void World::enemies_update() {
 			if (e.killed) {
 				if (e.frame == 0) {
 					sparks_add((e.x + 16), (e.y + 16), 20, 8, false);
+					effects.enemy_killed((e.x + 16), (e.y + 16));
 				}
-				const int sprite = (
-					(t.vanishes ? 0 : SPRITE_EXPLOSION) + (e.frame / 3)
-				);
 				e.frame++;
 				if (e.frame >= EXPLOSION_FRAMES) {
 					e.slot = Slot::REMOVED;
-				} else {
-					draw.sprite(e.x, e.y, sprite);
 				}
 				continue;
 			}
 			if (
 				!t.harmless && !e.harmless &&
-				(player.left_before > (e.x - 16)) &&
-				(player.left_before < (e.x + 16)) &&
-				(player.top > (e.y - 16)) && (player.top < (e.y + 16))
+				// Two thirds of the original's size, like the bullets.
+				(player.left_before > (e.x - 11)) &&
+				(player.left_before < (e.x + 11)) &&
+				(player.top > (e.y - 11)) && (player.top < (e.y + 11))
 			) {
 				player.hit = true;
 				e.frame = 0;
@@ -378,4 +378,5 @@ void World::enemies_update() {
 		}
 		enemy_draw(e, false);
 	}
+	draw.still();
 }

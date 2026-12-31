@@ -1,7 +1,46 @@
 #include "world.hpp"
 
+namespace {
+
+constexpr int HP = 300;
+
+}
+
+float World::boss_health() const {
+	constexpr int RIKA_HP = 2260;
+	if (boss.defeated) {
+		return 0;
+	}
+	const int hp = (boss_active ? RIKA_HP : HP);
+	const int left = (hp - boss.damage);
+	return ((left < 0) ? 0 : (float(left) / hp));
+}
+
+void World::boss_draw_circle(int center_x, int center_y) {
+	constexpr int FRAMES_TO_APPEAR = 40;
+	if (boss.circle_frame < 10000) {
+		boss.circle_frame++;
+	}
+	const int n = boss.circle_frame;
+	const float grown = ((n < FRAMES_TO_APPEAR) ? (float(n) / FRAMES_TO_APPEAR) : 1);
+	const float breath = ((sin256((stage_frame * 2) & 0xFF) * 6) / 256);
+	const float size = ((330 - (130 * grown)) + breath);
+	const int turn = int(stage_frame * 180);
+	draw.tint(
+		EFFECT_GLOW, center_x, center_y, (size * 1.3f), (size * 1.3f),
+		rgba(0x300020, int(110 * grown))
+	);
+	draw.tint(
+		EFFECT_CIRCLE, center_x, center_y, size, size, rgba(0x901030, int(170 * grown)),
+		turn
+	);
+	draw.light(
+		EFFECT_CIRCLE, center_x, center_y, (size * 0.96f), (size * 0.96f),
+		rgba(0xFFB860, int(120 * grown)), -turn
+	);
+}
+
 void World::midboss_update() {
-	constexpr int HP = 300;
 	constexpr int W = 64;
 	constexpr int H = 96;
 	constexpr int PROGRESS_LEAVE = 0xB8;
@@ -17,7 +56,9 @@ void World::midboss_update() {
 	}
 	if (boss.frame < 18) {
 		boss.y += 2;
+		draw.moving(0, (2 * 16));
 		draw.sprite(boss.x, boss.y, boss.sprite);
+		draw.still();
 		return;
 	}
 	boss.sprite = (SPRITE_MIDBOSS_1 + (scroll_line & 1));
@@ -27,6 +68,8 @@ void World::midboss_update() {
 		sparks_add((boss.x + 32), (boss.y + 48), 60, 1, false);
 		if (boss.explosion_frame == 64) {
 			sparks_add((boss.x + 32), (boss.y + 48), 128, 48, true);
+			effects.boss_bursts((boss.x + 32), (boss.y + 48));
+			shake = 4;
 			boss = {};
 			midboss_active = false;
 			return;
@@ -34,9 +77,15 @@ void World::midboss_update() {
 		if (!(boss.explosion_frame & 3)) {
 			boss.y++;
 		}
-		draw.zoomed((boss.x - 16), boss.y, (SPRITE_EXPLOSION + (n / 8)), 3);
+		if (!(n & 3)) {
+			effects.boss_burns((boss.x + 32), (boss.y + 48));
+		}
+		if (n < 40) {
+			draw.sprite(boss.x, boss.y, boss.sprite);
+		}
 		return;
 	}
+	boss_draw_circle((boss.x + (W / 2)), (boss.y + (H / 2)));
 
 	const int bullet_x = (boss.x + 28);
 	const int bullet_y = (boss.y + 88);
