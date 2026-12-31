@@ -228,6 +228,8 @@ void World::bullet_move_specially(Bullet &bullet) {
 			bullet.vx = -bullet.vx;
 			bullet.turns++;
 		}
+		[[fallthrough]];
+	case MOTION_BOUNCE_TOP_BOTTOM:
 		if (
 			(top < (PLAYFIELD_TOP + BOUNCE_MARGIN)) ||
 			(top > (PLAYFIELD_BOTTOM - BULLET_SIZE - BOUNCE_MARGIN))

@@ -55,6 +55,28 @@ constexpr Face STAGE_4_FACES[] = {
 	// Post-boss not continued (47..51)
 	GENJII, GENJII, SWEAT, GENJII, SWEAT,
 };
+constexpr Face STAGE_5_FACES[] = {
+	// Pre-boss intro (0..1)
+	ANGRY, MIMA_SMILE,
+	// Pre-boss unsealed start (2..3)
+	ANGRY, MIMA_SMILE,
+	// Pre-boss continued (4..25)
+	MIMA_SMILE, SWEAT, MIMA_SMILE, ANGRY, ANGRY, MIMA_SMILE, MIMA_SMILE, ANGRY,
+	MIMA_SMILE, ANGRY, ANGRY, GENJII, ANGRY, MIMA_SMILE, SWEAT, MIMA_SMILE,
+	NEUTRAL, GENJII, ANGRY, ANGRY, MIMA_SMILE, MIMA_SMILE,
+	// Pre-boss not continued (26..42)
+	MIMA_SMILE, NEUTRAL, MIMA_SMILE, ANGRY, MIMA_SMILE, MIMA_SMILE, MIMA_SMILE,
+	MIMA_SMILE, MIMA_SMILE, ANGRY, MIMA_SMILE, MIMA_SMILE, MIMA_SMILE, ANGRY,
+	ANGRY, MIMA_SMILE, MIMA_SMILE,
+	// Pre-boss winged (43)
+	MIMA_SMILE,
+	// Form 1 defeat continued (44..48)
+	MIMA_SMILE, MIMA_SMILE, ANGRY, MIMA_SMILE, SWEAT,
+	// Form 1 defeat not continued (49..52)
+	MIMA_FROWN, ANGRY, MIMA_FROWN, FROWN,
+	// Form 2 defeat post-boss (53..56; portrait hidden during this sequence)
+	MIMA_FROWN, MIMA_FROWN, MIMA_FROWN, MIMA_FROWN,
+};
 
 struct Script {
 	const Face *faces;
@@ -72,6 +94,7 @@ constexpr Script SCRIPTS[STAGES] = {
 	{ STAGE_2_FACES, 24, boxes(STAGE_2_FACES), 2, 192, 48, SPRITE_MEIRA },
 	{ STAGE_3_FACES, 8, boxes(STAGE_3_FACES), -1, 0, 0, 0 },
 	{ STAGE_4_FACES, 35, boxes(STAGE_4_FACES), 24, 176, 64, SPRITE_MARISA },
+	{ STAGE_5_FACES, 44, boxes(STAGE_5_FACES), 43, 144, 64, SPRITE_MIMA },
 };
 
 // The screen turns white and back.
@@ -105,8 +128,9 @@ void World::dialogue_line(int line, char *out, int size) const {
 	std::snprintf(out, size, "%s", data.text->dialogue[dialogue.box][line]);
 }
 
-void World::dialogue_start(bool after_boss) {
+void World::dialogue_start(Dialogue::Mode mode) {
 	const Script &script = SCRIPTS[data.number];
+	const bool after_boss = (mode != Dialogue::Mode::BEFORE_BOSS);
 	phase = Phase::DIALOGUE;
 	if (!after_boss && (script.appears_at == 0)) {
 		music = Music::BOSS;
@@ -116,21 +140,38 @@ void World::dialogue_start(bool after_boss) {
 	slowdown = 1;
 	score_add_bonus();
 	dialogue.part = Dialogue::Part::SLIDE_IN;
-	dialogue.after_boss = after_boss;
+	dialogue.mode = mode;
 	dialogue.box_left = (PLAYFIELD_RIGHT - SLIDE_SPEED);
 	dialogue.box = (after_boss ? script.before_boss : 0);
 	dialogue.sequence_end = (after_boss ? script.all : script.before_boss);
 	dialogue.characters = CHARACTERS_START;
 	dialogue.loops = 0;
 	dialogue.text_length[0] = dialogue.text_length[1] = 0;
+	dialogue.flash_frame = 0;
+	dialogue.flash_remaining = 0;
+	dialogue.delay_frames = 0;
 	if (data.number == 3) {
-		if (!after_boss) {
+		if (mode == Dialogue::Mode::BEFORE_BOSS) {
 			hide_tiles = true;
 			draw.truncate(0);
 			sprite_bank = SpriteBank::MIMA_SEAL;
 		} else {
 			dialogue.box = 35;
 			dialogue.sequence_end = (continues_used ? 47 : 52);
+		}
+	} else if (data.number == 4) {
+		if (mode == Dialogue::Mode::BEFORE_BOSS) {
+			hide_tiles = true;
+			draw.truncate(0);
+			sprite_bank = SpriteBank::MIMA_SEAL;
+			dialogue.box = 0;
+			dialogue.sequence_end = 44;
+		} else if (mode == Dialogue::Mode::MID_BOSS) {
+			dialogue.box = (continues_used ? 44 : 49);
+			dialogue.sequence_end = (continues_used ? 49 : 53);
+		} else {
+			dialogue.box = 53;
+			dialogue.sequence_end = 57;
 		}
 	}
 	// Everything outside the box stays as it was in the last frame.
@@ -175,14 +216,38 @@ bool World::dialogue_update(uint8_t keys) {
 			d.characters = CHARACTERS_START;
 			d.loops = 0;
 			d.box++;
-			if ((data.number == 3) && !d.after_boss && (d.box == 8)) {
+			if (
+				((data.number == 3) && (d.mode == Dialogue::Mode::BEFORE_BOSS) && (d.box == 8)) ||
+				((data.number == 4) && (d.mode == Dialogue::Mode::BEFORE_BOSS) && (d.box == 2))
+			) {
 				d.mima_frame = 0;
 				d.part = Dialogue::Part::MIMA_APPEARS;
+			} else if (
+				(data.number == 4) && (d.mode == Dialogue::Mode::BEFORE_BOSS) &&
+				(d.box == 4) && !continues_used
+			) {
+				d.box = 26;
+				d.part = Dialogue::Part::TYPE;
+			} else if (
+				(data.number == 4) && (d.mode == Dialogue::Mode::BEFORE_BOSS) &&
+				(d.box == 26) && continues_used
+			) {
+				d.box = 43;
+				d.appear_frame = 0;
+				d.part = Dialogue::Part::BOSS_APPEARS;
 			} else if (d.box == SCRIPTS[data.number].appears_at) {
 				d.appear_frame = 0;
 				d.part = Dialogue::Part::BOSS_APPEARS;
+			} else if ((data.number == 4) && (d.mode == Dialogue::Mode::AFTER_BOSS)) {
+				d.flash_frame = 0;
+				d.flash_remaining = ((d.box == 57) ? 3 : ((d.box == 56) ? 0 : 1));
+				d.delay_frames = 16;
+				d.part = Dialogue::Part::FLASH;
 			} else {
-				if ((data.number == 3) && d.after_boss && (d.box == 39) && !continues_used) {
+				if (
+					(data.number == 3) && (d.mode == Dialogue::Mode::AFTER_BOSS) &&
+					(d.box == 39) && !continues_used
+				) {
 					d.box = 47;
 				}
 				if (d.box < d.sequence_end) {
@@ -229,6 +294,15 @@ bool World::dialogue_update(uint8_t keys) {
 				draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
 				draw.sprite((script.boss_x + 48), script.boss_y, (script.boss_sprite + 1));
 				sounds.play(SOUND_SLASH);
+			} else if (data.number == 4) {
+				sprite_bank = SpriteBank::MIMA_1;
+				draw.truncate(0);
+				for (int i = 0; i < 3; i++) {
+					draw.sprite(
+						(script.boss_x + (i * 48)), script.boss_y, (script.boss_sprite + i)
+					);
+				}
+				sounds.play(SOUND_SLASH);
 			} else {
 				draw.truncate(d.scene_commands);
 				draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
@@ -241,6 +315,35 @@ bool World::dialogue_update(uint8_t keys) {
 		if (n == (2 * APPEAR_HALF_FRAMES)) {
 			palette.tone = Palette::TONE_NORMAL;
 			d.part = Dialogue::Part::TYPE;
+		}
+		break;
+	}
+	case Dialogue::Part::FLASH: {
+		constexpr int FLASH_FRAMES = 24;
+		constexpr int HALF_FLASH = (FLASH_FRAMES / 2);
+		if (d.flash_remaining > 0) {
+			const int n = ++d.flash_frame;
+			if (n == 1) {
+				sounds.play(SOUND_MIMA_FLASH);
+			}
+			const int white = ((n <= HALF_FLASH) ? n : (FLASH_FRAMES - n));
+			palette.tone = (Palette::TONE_NORMAL + ((white * 100) / HALF_FLASH));
+			if (n >= FLASH_FRAMES) {
+				palette.tone = Palette::TONE_NORMAL;
+				d.flash_frame = 0;
+				d.flash_remaining--;
+			}
+		} else if (d.delay_frames > 0) {
+			d.delay_frames--;
+			palette.tone = Palette::TONE_NORMAL;
+		} else {
+			palette.tone = Palette::TONE_NORMAL;
+			if (d.box < d.sequence_end) {
+				d.part = Dialogue::Part::TYPE;
+			} else {
+				d.box--;
+				d.part = Dialogue::Part::SLIDE_OUT;
+			}
 		}
 		break;
 	}
@@ -283,7 +386,10 @@ bool World::dialogue_update(uint8_t keys) {
 		draw.veil(left, (BOX_TOP - 4), w, 2, rgba(EDGE, 255));
 		draw.veil(left, (BOX_TOP - 1), w, 1, rgba(EDGE, 120));
 	}
-	if (d.text_shown()) {
+	const bool hide_face = (
+		(data.number == 4) && (d.mode == Dialogue::Mode::AFTER_BOSS)
+	);
+	if (d.text_shown() && !hide_face) {
 		draw.veil(
 			(PLAYFIELD_LEFT + 6), (BOX_TOP + 6), 52, 52, rgba(EDGE, 255)
 		);

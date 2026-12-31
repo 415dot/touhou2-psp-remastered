@@ -96,6 +96,8 @@ def convert(source, output, previews=None):
             "mima": pack.sheet_entry(images.read_bfnt(files["mima.bft"])),
             "marisa": pack.sheet_entry(images.read_bfnt(files["stage3_b.bft"])),
             "orbs": pack.sheet_entry(images.read_bfnt(files["stage3_b.btt"])),
+            "mima1": pack.sheet_entry(images.read_bfnt(files["mima1.bft"])),
+            "mima2": pack.sheet_entry(images.read_bfnt(files["mima2.bft"])),
         }
         for number in range(sound.STAGES):
             entries.update(stage_entries(

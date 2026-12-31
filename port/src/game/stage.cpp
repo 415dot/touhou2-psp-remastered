@@ -147,6 +147,9 @@ void World::play_frame(uint8_t keys) {
 	bool boss_finished = false;
 	if (boss_active) {
 		boss_finished = boss_update();
+		if (phase == Phase::DIALOGUE) {
+			return;
+		}
 	} else {
 		enemies_update();
 	}
@@ -175,12 +178,12 @@ void World::play_frame(uint8_t keys) {
 		}
 		scroll_cycle = -1;
 		music_title_frames = 0;
-		dialogue_start(false);
+		dialogue_start(Dialogue::Mode::BEFORE_BOSS);
 		return;
 	}
 	if (boss_finished) {
 		boss_cleared = true;
-		dialogue_start(true);
+		dialogue_start(Dialogue::Mode::AFTER_BOSS);
 		return;
 	}
 	finish_frame();
@@ -212,13 +215,33 @@ void World::step(uint8_t keys) {
 		if (!dialogue_update(keys)) {
 			break;
 		}
-		if (dialogue.after_boss) {
-			bonus_start();
-		} else {
+		if (dialogue.mode == Dialogue::Mode::BEFORE_BOSS) {
 			boss_start();
 			music_title_frames = 1;
 			phase = Phase::PLAYING;
 			finish_frame();
+		} else if (dialogue.mode == Dialogue::Mode::MID_BOSS) {
+			if (continues_used) {
+				score_delta += 50000;
+				score_add_bonus();
+				boss_cleared = true;
+				music = Music::NONE;
+				phase = Phase::LEAVING;
+				phase_frame = 0;
+				palette.tone = Palette::TONE_NORMAL;
+			} else {
+				mima_start_form2();
+				phase = Phase::PLAYING;
+				finish_frame();
+			}
+		} else if (data.number == 4) {
+			score_delta += 100000;
+			score_add_bonus();
+			phase = Phase::LEAVING;
+			phase_frame = 0;
+			palette.tone = Palette::TONE_NORMAL;
+		} else {
+			bonus_start();
 		}
 		break;
 	case Phase::BONUS:

@@ -299,11 +299,13 @@ bool StageView::init() {
 	small = data_file::sheet("small");
 	bomb_picture = data_file::sheet("bomb.picture");
 	mima_seal = data_file::sheet("mima");
+	mima_1 = data_file::sheet("mima1");
+	mima_2 = data_file::sheet("mima2");
 	marisa = data_file::sheet("marisa");
 	orbs = data_file::sheet("orbs");
 	return (
 		sprites[0].sheet && sprites[1].sheet && sprites[2].sheet && faces && (faces->count == 256) && small &&
-		(small->count == SMALL_COUNT) && bomb_picture && mima_seal && marisa && orbs && set_stage(0)
+		(small->count == SMALL_COUNT) && bomb_picture && mima_seal && mima_1 && mima_2 && marisa && orbs && set_stage(0)
 	);
 }
 
@@ -347,6 +349,16 @@ void StageView::apply_bank(SpriteBank bank) {
 	case SpriteBank::MARISA:
 		sprites[3] = { 128, marisa };
 		sprites[4] = { (128 + marisa->count), orbs };
+		sprites[5] = {};
+		break;
+	case SpriteBank::MIMA_1:
+		sprites[3] = { 128, mima_1 };
+		sprites[4] = { (128 + mima_1->count), orbs };
+		sprites[5] = {};
+		break;
+	case SpriteBank::MIMA_2:
+		sprites[3] = { 128, mima_2 };
+		sprites[4] = {};
 		sprites[5] = {};
 		break;
 	}
@@ -581,7 +593,7 @@ void StageView::draw(
 	set_target(
 		reinterpret_cast<void *>(PLAYFIELD_BUFFER), PLAYFIELD_W, PLAYFIELD_H
 	);
-	sceGuClearColor(world.hide_tiles ? 0xFF000000 : palettes[OPAQUE_COLORS].colors[0]);
+	sceGuClearColor(palettes[OPAQUE_COLORS].colors[0]);
 	sceGuClear(GU_COLOR_BUFFER_BIT);
 	sceGuEnable(GU_TEXTURE_2D);
 	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);

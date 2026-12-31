@@ -332,7 +332,7 @@ static void test_stage4_scroll_and_dialogue() {
 
 	// Post-boss branching without continues skips boxes 39..46.
 	world->continues_used = 0;
-	world->dialogue_start(true);
+	world->dialogue_start(Dialogue::Mode::AFTER_BOSS);
 	world->dialogue.part = Dialogue::Part::PRESS;
 	world->dialogue.box = 38;
 	world->dialogue_update(KEY_SHOT);
@@ -340,7 +340,7 @@ static void test_stage4_scroll_and_dialogue() {
 
 	// With continues, box 42 formats continues_used into line 0.
 	world->continues_used = 3;
-	world->dialogue_start(true);
+	world->dialogue_start(Dialogue::Mode::AFTER_BOSS);
 	check_equal(world->dialogue.sequence_end, 47, "continued ends at box 47");
 	world->dialogue.box = 42;
 	char line[sizeof(StageText::title)];
@@ -524,6 +524,110 @@ static void test_sounds() {
 	check_equal(sounds.update(), SOUND_MISS, "interrupting sound");
 }
 
+static void test_stage5_mima_and_bounce() {
+	// MOTION_BOUNCE_TOP_BOTTOM bounces vertically and ignores left/right edges.
+	auto world = playing();
+	world->bullet_turns_max = 1;
+	world->bullets[0] = {
+		Slot::ALIVE, false, SPRITE_BULLET_STAR,
+		int16_t(100 * 16), int16_t(20 * 16), 0, int16_t(-4 * 16),
+		MOTION_BOUNCE_TOP_BOTTOM, 0, 0, 64
+	};
+	world->bullets_update();
+	check_equal((world->bullets[0].vy > 0), 1, "bounce_top_bottom flips vy at top");
+	check_equal(world->bullets[0].turns, 1, "bounce_top_bottom counts turn");
+
+	world->bullets[0] = {
+		Slot::ALIVE, false, SPRITE_BULLET_STAR,
+		int16_t(30 * 16), int16_t(180 * 16), int16_t(-4 * 16), 0,
+		MOTION_BOUNCE_TOP_BOTTOM, 0, 0, 64
+	};
+	world->bullets_update();
+	check_equal((world->bullets[0].vx < 0), 1, "bounce_top_bottom ignores left edge");
+	check_equal(world->bullets[0].turns, 0, "bounce_top_bottom no horizontal turn");
+
+	// Stage 5 has no midboss.
+	const StageData stage5 = { 4, &map, &enemies, &text };
+	auto mima = std::make_unique<World>(stage5, Rank::NORMAL, 1, 0);
+	check_equal(mima->midboss_progress, -1, "stage 5 has no midboss");
+
+	// Pre-boss without continues skips boxes 4..25 and appears at box 43.
+	mima->continues_used = 0;
+	mima->dialogue_start(Dialogue::Mode::BEFORE_BOSS);
+	check_equal(int(mima->sprite_bank), int(SpriteBank::MIMA_SEAL), "stage 5 starts sealed");
+	mima->dialogue.part = Dialogue::Part::PRESS;
+	mima->dialogue.box = 3;
+	mima->dialogue_update(KEY_SHOT);
+	check_equal(mima->dialogue.box, 26, "stage 5 no continues skips to 26");
+	mima->dialogue.part = Dialogue::Part::PRESS;
+	mima->dialogue.box = 42;
+	mima->dialogue_update(KEY_SHOT);
+	check_equal(int(mima->dialogue.part), int(Dialogue::Part::BOSS_APPEARS), "stage 5 box 43 appears");
+	for (int i = 0; i < 40; i++) {
+		mima->dialogue_update(0);
+	}
+	check_equal(int(mima->sprite_bank), int(SpriteBank::MIMA_1), "stage 5 switches to MIMA_1");
+	check_equal(int(mima->music), int(Music::BOSS), "stage 5 starts boss music");
+
+	// Pre-boss with continues skips boxes 26..42 straight to box 43 appear.
+	mima->continues_used = 1;
+	mima->dialogue_start(Dialogue::Mode::BEFORE_BOSS);
+	mima->dialogue.part = Dialogue::Part::PRESS;
+	mima->dialogue.box = 25;
+	mima->dialogue_update(KEY_SHOT);
+	check_equal(mima->dialogue.box, 43, "stage 5 continued jumps to 43");
+	check_equal(int(mima->dialogue.part), int(Dialogue::Part::BOSS_APPEARS), "stage 5 continued appears");
+
+	// Form 1 defeat with continues: boxes 44..48, +50000 score, finishes without BONUS.
+	mima->score = 0;
+	mima->score_init();
+	mima->continues_used = 2;
+	mima->dialogue_start(Dialogue::Mode::MID_BOSS);
+	check_equal(mima->dialogue.box, 44, "form 1 continued starts at 44");
+	check_equal(mima->dialogue.sequence_end, 49, "form 1 continued ends at 49");
+	mima->dialogue.box = 48;
+	mima->dialogue.part = Dialogue::Part::SLIDE_OUT;
+	mima->dialogue.box_left = (PLAYFIELD_LEFT - PLAYFIELD_W);
+	mima->step(0);
+	check_equal(int(mima->phase), int(Phase::LEAVING), "form 1 continued skips bonus");
+	check_equal(int(mima->score), 50000, "form 1 continued awards 50000");
+
+	// Form 1 defeat without continues: boxes 49..52, switches to Form 2 (MIMA_2, phase 9).
+	mima = std::make_unique<World>(stage5, Rank::NORMAL, 1, 0);
+	mima->continues_used = 0;
+	mima->dialogue_start(Dialogue::Mode::MID_BOSS);
+	check_equal(mima->dialogue.box, 49, "form 1 no continue starts at 49");
+	check_equal(mima->dialogue.sequence_end, 53, "form 1 no continue ends at 53");
+	mima->dialogue.box = 52;
+	mima->dialogue.part = Dialogue::Part::SLIDE_OUT;
+	mima->dialogue.box_left = (PLAYFIELD_LEFT - PLAYFIELD_W);
+	mima->step(0);
+	check_equal(int(mima->phase), int(Phase::PLAYING), "form 1 no continue resumes play");
+	check_equal(int(mima->sprite_bank), int(SpriteBank::MIMA_2), "form 2 loads MIMA_2");
+	check_equal(mima->mima.phase, 9, "form 2 enters phase 9");
+
+	// Form 2 defeat: boxes 53..56 with flashes, +100000 score, finishes without BONUS.
+	mima->score = 0;
+	mima->score_init();
+	mima->dialogue_start(Dialogue::Mode::AFTER_BOSS);
+	check_equal(mima->dialogue.box, 53, "form 2 post-boss starts at 53");
+	check_equal(mima->dialogue.sequence_end, 57, "form 2 post-boss ends at 57");
+	mima->dialogue.part = Dialogue::Part::PRESS;
+	mima->dialogue.box = 53;
+	mima->dialogue_update(KEY_SHOT);
+	check_equal(int(mima->dialogue.part), int(Dialogue::Part::FLASH), "post-boss flashes after box 53");
+	for (int i = 0; i < 60; i++) {
+		mima->dialogue_update(0);
+	}
+	check_equal(mima->palette.tone, Palette::TONE_NORMAL, "flash restores tone");
+	mima->dialogue.box = 56;
+	mima->dialogue.part = Dialogue::Part::SLIDE_OUT;
+	mima->dialogue.box_left = (PLAYFIELD_LEFT - PLAYFIELD_W);
+	mima->step(0);
+	check_equal(int(mima->phase), int(Phase::LEAVING), "form 2 post-boss skips bonus");
+	check_equal(int(mima->score), 100000, "form 2 awards 100000");
+}
+
 int main() {
 	map.length = 20;
 	test_maths();
@@ -544,6 +648,7 @@ int main() {
 	test_sounds();
 	test_stage3_sky();
 	test_stage4_scroll_and_dialogue();
+	test_stage5_mima_and_bounce();
 	std::printf("game: %s\n", failures ? "FAILED" : "ok");
 	return (failures != 0);
 }

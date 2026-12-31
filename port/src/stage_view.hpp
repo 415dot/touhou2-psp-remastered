@@ -42,6 +42,8 @@ private:
 	const data_file::Sheet *stage_midboss = nullptr;
 	const data_file::Sheet *stage_boss = nullptr;
 	const data_file::Sheet *mima_seal = nullptr;
+	const data_file::Sheet *mima_1 = nullptr;
+	const data_file::Sheet *mima_2 = nullptr;
 	const data_file::Sheet *marisa = nullptr;
 	const data_file::Sheet *orbs = nullptr;
 	const data_file::Sheet *tiles = nullptr;

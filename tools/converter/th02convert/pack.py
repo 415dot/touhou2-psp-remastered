@@ -50,7 +50,7 @@ from . import ConvertError
 from .images import MAP_SECTIONS, Picture, sheet
 
 MAGIC = b"TH02PACK"
-VERSION = 8
+VERSION = 9
 ALIGNMENT = 64
 SCREEN_W, SCREEN_H = 640, 400
 PIECE_W = 352

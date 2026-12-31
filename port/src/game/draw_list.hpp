@@ -37,6 +37,7 @@ enum EffectPicture : uint8_t {
 	EFFECT_CIRCLE, EFFECT_YINYANG,
 	EFFECT_BAND, EFFECT_BAND_EDGES, // the lower right quarter of a ring
 	EFFECT_COGWHEEL, EFFECT_BLADES, EFFECT_CRYSTALS, EFFECT_STARS, // behind bosses
+	EFFECT_MOON,
 	EFFECT_PICTURES
 };
 

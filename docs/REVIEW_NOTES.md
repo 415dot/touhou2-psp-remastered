@@ -68,3 +68,38 @@ Notes for the post-port review of each build.
 - **Original comparison:** Stage 4 was translated from ReC98 assembly without a side-by-side PC-98 emulator capture.
 - **Continued post-boss dialogue:** the `continues_used > 0` branch and box 42 formatting were tested in `game_test` but not captured in PPSSPP (scripted run never loses a life).
 - **Instrument balance:** `stage3.m` and `boss3.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.
+
+## Build 15: Stage 5 (no midboss, Mima Forms 1 and 2)
+
+### Implementation notes
+- **Converter (`TH02.DAT` v9):** added `song4.stage` (`stage4.m`), `song4.boss` (`mima.m`), `STAGES = 5`, and top-level `mima1` (`mima1.bft`, 9× 48×128) and `mima2` (`mima2.bft`, 3× 48×128) sprite sheets.
+- **Effects texture (512×512):** expanded `port/assets/effects.bin` from 256×512 to 512×512 (PSP max texture dimension, +128 KB) in `make_assets.py` and `assets.cpp`, leaving space for Mima's crescent moon emblem (`EFFECT_MOON` at `(256, 0)`) and Build 18's Sigma emblem.
+- **Dynamic sprite banks & clear colour:** extended `StageView` with `SpriteBank::MIMA_1` (`mima1` at 128 + `orbs` at 137) and `SpriteBank::MIMA_2` (`mima2` at 128). `StageView::draw()` now clears with `palettes[OPAQUE_COLORS].colors[0]` even when `hide_tiles` is true so Mima's animated background colour transitions (magenta -> cyan -> red -> black) and white-out flashes show cleanly.
+- **Bullets:** added `MOTION_BOUNCE_TOP_BOTTOM` (`0x88`) as a fallthrough from `MOTION_BOUNCE` in `bullets.cpp`.
+- **Stage 5 & Mima (`stage5_mima.cpp`):**
+  - No midboss (`midboss_progress = -1`).
+  - Swirling 3-ribbon vortex background with central pulsing sphere and expanding dual dotted rings, shifting behind and in front of the sphere.
+  - All 12 attacks across Form 1 phases 1/3/5/7 (sweep, vertical beam, orbiting bounce/burst orbs, spiral, symmetric spreads, bouncing purple stars, dual spreads, expanding pinwheel) and Form 2 phase 9 (fan, chaos rings + random balls/pellets, alternating aimed ball spreads).
+  - Phase transitions drop 2× Big Power + 1UP (phase 2), 3× Big Power (phase 4), and Bomb + 2× Big Power (phase 6).
+  - Crescent moon emblem shifts from violet/pale-blue (Form 1) to crimson/rose-gold (Form 2).
+  - Mid-fight Form 1 defeat (`Dialogue::Mode::MID_BOSS`): if `continues_used > 0`, plays boxes 44..48, awards 50,000 (500,000 displayed), and ends Stage 5 without a bonus screen; if `continues_used == 0`, plays boxes 49..52, swaps to `MIMA_2`, and continues to Form 2 (phase 9).
+  - Post-Form 2 defeat (`Dialogue::Mode::AFTER_BOSS`): plays boxes 53..56 with white flashes and `SOUND_MIMA_FLASH` (SE 5), portrait hidden, awards 100,000 (1,000,000 displayed), and ends Stage 5 straight to the temporary "To be continued" screen (Build 16 adds endings & credits).
+- **Quirks preserved:**
+  - `mima_attack_beam()` keeps `palette.tone = 100` during the beam (`test frame, 0`).
+  - `mima_advance()` wraps `attack > 7` back to `0` when enraged, so pinwheel (entry 8) is never selected in phase 7.
+
+### Memory
+- `song4.stage`: 4,431,424 bytes
+- `song4.boss`: 5,187,880 bytes
+- Combined Stage 5 song pair: **9,619,304 bytes (~9.17 MB)** (smaller than Stage 3's 9.70 MB peak)
+
+### Tested
+- Converter unit tests: 31/31 passed.
+- `port/build.sh`: 0 warnings, all PC tests passed (`frame_pacer`, `button_gate`, `data_file`, `game` including `MOTION_BOUNCE_TOP_BOTTOM`, `midboss_progress == -1`, and all Stage 5 dialogue/transition branches, `save`, `mixer`, and 60/60 `play_test` runs across Stages 1–5, all 4 difficulties, 3 seeds each; max 961 draw commands out of 2048). Note: `play_test` had `continues > 0` on Stage 5, exercising the Form 1 Bad Ending path on all 12 Stage 5 runs.
+- PPSSPP scripted run (Stages 1–5, `continues_used == 0`): visually verified Stage 5 scrolling corridor and music title, Mima's 8×8 sealed appearance and white flash, seamless 3-strip Form 1 and Form 2 sprites, crescent moon emblem (violet -> crimson-rose), magenta/cyan/red/black vortex colour transitions, expanding dual rings, spiral orbs, bouncing purple stars, Form 1->2 transition dialogue, Form 2 ball fan and pulsing crimson sphere, +1,000,000 displayed score jump with no Stage 5 bonus screen, and "To be continued". Shown frame rate stayed at 59.9 fps with 0.7–2.9 ms work time during Stage 5.
+
+### Not tested / guesses
+- **Real PSP hardware:** Build 15 has only run in PPSSPP; PSP-1000 memory headroom (with the 512×512 `effects.bin` + 9.17 MB Stage 5 song pair) is unverified on hardware.
+- **Original comparison:** Stage 5 was translated from ReC98 assembly without a side-by-side PC-98 emulator capture.
+- **Visual note:** the large central sphere in Mima's vortex uses the 32×32 `EFFECT_DISC` scaled up to 300×300, giving it a soft glowing edge rather than the PC-98's hard circle edge.
+- **Instrument balance:** `stage4.m` and `mima.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.

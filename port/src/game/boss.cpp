@@ -9,6 +9,7 @@ const StageRules STAGE_RULES[STAGES] = {
 	{ 0x50, 380, 2400, { 700, 1500 }, 1, 4 }, // midboss, Meira
 	{ 0x67, 280, 930, { 500, 0 }, 1, 4 }, // midbosses, Five Magic Stones
 	{ 0x3B0, 400, 900, { 0, 0 }, 2, 1 }, // midboss, Marisa
+	{ -1, 0, 600, { 0, 0 }, 1, 1 }, // no midboss, Mima
 };
 
 float World::boss_health() const {
@@ -36,6 +37,7 @@ void World::boss_start() {
 	case 1: meira_start(); break;
 	case 2: stones_start(); break;
 	case 3: marisa_start(); break;
+	case 4: mima_start(); break;
 	}
 }
 
@@ -45,6 +47,7 @@ bool World::boss_update() {
 	case 1: return meira_update();
 	case 2: return stones_update();
 	case 3: return marisa_update();
+	case 4: return mima_update();
 	}
 	return true;
 }
@@ -121,6 +124,28 @@ void World::boss_draw_emblem(int center_x, int center_y) {
 			EFFECT_STARS, center_x, center_y, size, size,
 			rgba(0xFFD060, int(170 * strength)), turn
 		);
+		break;
+	case 4:
+		// A crescent moon for Mima, shifting crimson-violet in Form 2.
+		if (mima.phase >= 9) {
+			draw.tint(
+				EFFECT_MOON, center_x, center_y, size, size,
+				rgba(0x981038, int(220 * strength)), (-turn * 2)
+			);
+			draw.light(
+				EFFECT_MOON, center_x, center_y, size, size,
+				rgba(0xFF90B8, int(180 * strength)), (-turn * 2)
+			);
+		} else {
+			draw.tint(
+				EFFECT_MOON, center_x, center_y, size, size,
+				rgba(0x481898, int(210 * strength)), -turn
+			);
+			draw.light(
+				EFFECT_MOON, center_x, center_y, size, size,
+				rgba(0xB8C8FF, int(175 * strength)), -turn
+			);
+		}
 		break;
 	}
 }

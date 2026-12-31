@@ -42,10 +42,10 @@ def write(name, data):
     print(f"{name}: {len(data)} bytes")
 
 
-# Effects: one 256x512 texture that only holds brightness.
+# Effects: one 512x512 texture that only holds brightness.
 
 def effects():
-    sheet = np.zeros((512, 256))
+    sheet = np.zeros((512, 512))
 
     def grid(w, h):
         y, x = np.mgrid[0:h, 0:w]
@@ -130,6 +130,7 @@ def effects():
     put(128, 256, emblem_meira())
     put(0, 384, emblem_stones())
     put(128, 384, emblem_marisa())
+    put(256, 0, emblem_mima())
     # Small pictures fit at (0, 192).
     write("effects.bin", swizzle((sheet * 255).round().astype(np.uint8)))
     Image.fromarray((sheet * 255).astype(np.uint8)).save(PREVIEW / "effects.png")
@@ -298,6 +299,83 @@ def emblem_marisa():
             mini = star_points(at, sx, sy, 0.17, 0.07, turn, c)
             d.polygon(mini, fill=230)
             d.line(mini + [mini[0]], fill=255, width=round(1.1 * SCALE), joint="curve")
+
+    return emblem(shapes)
+
+
+def emblem_mima():
+    """A crescent moon framed by arcane rings and star sparkles, for Mima."""
+    def four_star(d, cx, cy, outer_r, inner_r, c, fill_v, edge_v):
+        pts = []
+        for i in range(8):
+            a = -0.25 * math.tau + i * (math.tau / 8)
+            r = outer_r if (i % 2 == 0) else inner_r
+            pts.append((cx + math.cos(a) * r * c, cy + math.sin(a) * r * c))
+        d.polygon(pts, fill=fill_v)
+        d.line(pts + [pts[0]], fill=edge_v, width=round(1.0 * SCALE), joint="curve")
+
+    def shapes(d, at, circle):
+        c = 64 * SCALE
+        circle(d, 0.94, 1.3, 190)
+        circle(d, 0.86, 0.8, 125)
+        for i in range(12):
+            x0, y0 = at(0.86, i / 12)
+            x1, y1 = at(0.94, i / 12)
+            d.line([(x0, y0), (x1, y1)], fill=180, width=round(0.9 * SCALE))
+        # Subtle inner spirit ring arcs.
+        for start in (0.04, 0.37, 0.70):
+            pts = [at(0.75, start + (i / 24) * 0.20) for i in range(25)]
+            d.line(pts, fill=140, width=round(1.0 * SCALE), joint="curve")
+
+        # Exact crescent from intersection of outer and offset inner circles.
+        R = 0.62 * c
+        r = 0.49 * c
+        ox = 0.24 * c
+        oy = -0.10 * c
+        dist = math.hypot(ox, oy)
+        base_a = math.atan2(oy, ox)
+        cos_out = (R * R + dist * dist - r * r) / (2 * R * dist)
+        half_out = math.acos(max(-1.0, min(1.0, cos_out)))
+        # Outer arc: go the long way around opposite base_a.
+        steps = 48
+        out_start = base_a + half_out
+        out_end = base_a + math.tau - half_out
+        crescent = [
+            (
+                c + math.cos(out_start + (out_end - out_start) * i / steps) * R,
+                c + math.sin(out_start + (out_end - out_start) * i / steps) * R,
+            )
+            for i in range(steps + 1)
+        ]
+        # Inner arc: go from the second intersection back to the first.
+        p_end = crescent[-1]
+        p_start = crescent[0]
+        icx, icy = c + ox, c + oy
+        in_start = math.atan2(p_end[1] - icy, p_end[0] - icx)
+        in_end = math.atan2(p_start[1] - icy, p_start[0] - icx)
+        sweep = (in_start - in_end) % math.tau
+        for i in range(1, steps):
+            a = in_start - sweep * i / steps
+            crescent.append((icx + math.cos(a) * r, icy + math.sin(a) * r))
+        d.polygon(crescent, fill=125)
+        # Inner bright highlight rib inside the crescent body.
+        rib_r = 0.56 * c
+        rib = [
+            (
+                c + math.cos(out_start + 0.14 + (out_end - out_start - 0.28) * i / 36) * rib_r,
+                c + math.sin(out_start + 0.14 + (out_end - out_start - 0.28) * i / 36) * rib_r,
+            )
+            for i in range(37)
+        ]
+        d.line(rib, fill=215, width=round(2.4 * SCALE), joint="curve")
+        d.line(crescent + [crescent[0]], fill=255, width=round(1.9 * SCALE), joint="curve")
+
+        # Four-pointed star sparkles inside the crook and near the outer rim.
+        sx, sy = c + 0.22 * c, c - 0.08 * c
+        four_star(d, sx, sy, 0.20, 0.05, c, 235, 255)
+        for rad, turn, sz in ((0.44, -0.18, 0.11), (0.38, 0.07, 0.09), (0.64, -0.02, 0.08)):
+            px, py = at(rad, turn)
+            four_star(d, px, py, sz, sz * 0.28, c, 210, 255)
 
     return emblem(shapes)
 

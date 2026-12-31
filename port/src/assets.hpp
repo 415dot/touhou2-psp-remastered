@@ -10,7 +10,7 @@ namespace assets {
 // Must run before anything is drawn.
 void init();
 
-extern const uint8_t EFFECTS[] asm("asset_effects"); // 256x512, 8 bits of brightness
+extern const uint8_t EFFECTS[] asm("asset_effects"); // 512x512, 8 bits of brightness
 extern const uint8_t FONTS[] asm("asset_fonts");   // 512x512, 4 bits of brightness
 extern const uint8_t ICONS[] asm("asset_icons");   // 128x64, 32 bits
 
@@ -28,7 +28,7 @@ constexpr Rect EFFECT_RECTS[EFFECT_PICTURES] = {
 	{ 160, 0, 64, 16 }, { 0, 64, 128, 128 }, { 128, 64, 64, 64 },
 	{ 192, 64, 64, 64 }, { 128, 128, 64, 64 },
 	{ 0, 256, 128, 128 }, { 128, 256, 128, 128 }, { 0, 384, 128, 128 },
-	{ 128, 384, 128, 128 },
+	{ 128, 384, 128, 128 }, { 256, 0, 128, 128 },
 };
 
 // Selects a texture of brightness values, which the vertices give a colour.

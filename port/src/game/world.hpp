@@ -68,6 +68,8 @@ enum SpriteNumber {
 	SPRITE_MIDBOSS_4 = 148,
 	SPRITE_MARISA = 128,
 	SPRITE_MARISA_ORB = 138,
+	SPRITE_MIMA = 128,
+	SPRITE_MIMA_ORB = 137,
 };
 
 enum SoundNumber {
@@ -75,6 +77,7 @@ enum SoundNumber {
 	SOUND_MISS = 2,
 	SOUND_ENEMY_KILLED = 3,
 	SOUND_ENEMY_HIT = 4,
+	SOUND_MIMA_FLASH = 5,
 	SOUND_LASER_CHARGE = 6,
 	SOUND_LASER = 7,
 	SOUND_EXTEND = 8,
@@ -180,6 +183,7 @@ enum BulletGroup : uint8_t {
 	MOTION_DRIFT_ANGLE_AND_SPEED = 0x84,
 	MOTION_DRIFT_ANGLE_CHASE = 0x85,
 	MOTION_BOUNCE = 0x87, // off all four edges
+	MOTION_BOUNCE_TOP_BOTTOM = 0x88, // off top and bottom edges
 	MOTION_1 = 0xFF, // single straight 16x16 bullet
 };
 
@@ -347,10 +351,10 @@ struct StageRules {
 	int scroll_speed; // lines per scroll step
 	int scroll_interval; // frames per scroll step
 };
-constexpr int STAGES = 4;
+constexpr int STAGES = 5;
 extern const StageRules STAGE_RULES[STAGES];
 
-enum class SpriteBank : uint8_t { STAGE, MIMA_SEAL, MARISA };
+enum class SpriteBank : uint8_t { STAGE, MIMA_SEAL, MARISA, MIMA_1, MIMA_2 };
 
 struct Midboss4 {
 	int phase = 0; // 0 = fly-in, 1 = fight
@@ -416,17 +420,77 @@ struct Marisa {
 	MarisaStar stars[30] = {};
 };
 
+struct MimaOrb {
+	int state = 0; // 0 = free, 1 = alive, 2 = removing
+	int x = 0, y = 0;
+	int x_before = 0, y_before = 0;
+};
+
+struct Mima {
+	int phase = 0; // 0..10
+	int attack = 0;
+	int attack_count = 0;
+	int vulnerable = 0;
+	int phase_hp = 600;
+	int min_attacks = 2;
+	int max_attacks = 10;
+	int attacks_count = 3;
+	int vertical_step = 0;
+	bool enraged = false;
+	bool hit = false;
+	uint8_t hit_flash = 0;
+
+	// Swirling vortex background state.
+	uint8_t bg_outer_r = 0;
+	uint8_t bg_inner_r = 0;
+	uint8_t bg_inner_base = 0;
+	uint8_t bg_pulse = 0;
+	uint8_t bg_phase = 0;
+	uint8_t bg_ring_r = 0;
+	uint8_t bg_color_bright = 13;
+	uint8_t bg_color_dim = 12;
+	uint8_t bg_circle_color = 3;
+
+	// Rank-dependent bullet group tables.
+	uint8_t group_sweep = 0x25;
+	uint8_t group_aimed = 0x17;
+	uint8_t group_enraged = 0x27;
+	uint8_t group_spiral = 0x21;
+	uint8_t form2_fan_step = 6;
+
+	// Per-attack state.
+	uint8_t beam_angle = 0;
+	uint8_t beam_tone = 100;
+	bool orb_burst_mode = false;
+	int orb_cx = 0, orb_cy = 0;
+	int orb_vx = 0, orb_vy = 0;
+	int orb_radius = 0;
+	uint8_t orb_angle = 0;
+	int8_t orb_r_step = -1;
+	bool orb_bursting = false;
+	uint8_t spiral_angle = 0;
+	uint8_t spiral_speed = 20;
+	uint8_t sym_angle = 0;
+	uint8_t bounce_angle = 0;
+	int8_t bounce_dir = 1;
+	uint8_t dual_angle = 0;
+	uint8_t form2_angle = 0;
+	uint8_t form2_ring_r = 30;
+	MimaOrb orbs[8] = {};
+};
+
 enum class Phase : uint8_t {
 	ENTERING, PLAYING, DIALOGUE, BONUS, LEAVING, FINISHED, GAME_OVER
 };
 
 struct Dialogue {
+	enum class Mode : uint8_t { BEFORE_BOSS, MID_BOSS, AFTER_BOSS };
 	enum class Part : uint8_t {
-		SLIDE_IN, TYPE, RELEASE, PRESS, MIMA_APPEARS, BOSS_APPEARS, SLIDE_OUT
+		SLIDE_IN, TYPE, RELEASE, PRESS, MIMA_APPEARS, BOSS_APPEARS, FLASH, SLIDE_OUT
 	};
 
 	Part part = Part::SLIDE_IN;
-	bool after_boss = false;
+	Mode mode = Mode::BEFORE_BOSS;
 	int box_left = 0;
 	int box = 0; // of all boxes in the stage
 	int sequence_end = 0;
@@ -436,11 +500,15 @@ struct Dialogue {
 	int text_length[2] = {};
 	int appear_frame = 0;
 	int mima_frame = 0;
+	int flash_frame = 0;
+	int flash_remaining = 0;
+	int delay_frames = 0;
 
 	bool text_shown() const {
 		return (
 			(part != Part::SLIDE_IN) && (part != Part::SLIDE_OUT) &&
-			(part != Part::MIMA_APPEARS) && (part != Part::BOSS_APPEARS)
+			(part != Part::MIMA_APPEARS) && (part != Part::BOSS_APPEARS) &&
+			(part != Part::FLASH)
 		);
 	}
 };
@@ -540,6 +608,7 @@ struct World {
 	Stones stones;
 	Midboss4 midboss4;
 	Marisa marisa;
+	Mima mima;
 	bool midboss_active = false;
 	bool boss_active = false;
 	bool boss_cleared = false;
@@ -736,8 +805,32 @@ struct World {
 	void marisa_attack_star_rain();
 	void marisa_attack_orb_wave();
 
+	// stage5_mima.cpp
+	void mima_start();
+	void mima_start_form2();
+	bool mima_update();
+	void mima_bg_draw();
+	void mima_check_hits();
+	void mima_orbs_update();
+	void mima_draw();
+	void mima_drop_items();
+	void mima_advance();
+	void mima_attack_sweep();
+	void mima_attack_beam();
+	void mima_attack_orbs(int *vx, int *vy);
+	void mima_attack_orbs_bounce();
+	void mima_attack_spiral();
+	void mima_attack_symmetric();
+	void mima_attack_orbs_burst();
+	void mima_attack_bounce_stars();
+	void mima_attack_dual_spread();
+	void mima_attack_pinwheel();
+	void mima_attack_form2_fan();
+	void mima_attack_form2_chaos();
+	void mima_attack_form2_aimed();
+
 	// dialogue.cpp
-	void dialogue_start(bool after_boss);
+	void dialogue_start(Dialogue::Mode mode);
 	bool dialogue_update(uint8_t keys); // returns true at its end
 	int dialogue_face() const;
 	const char *dialogue_speaker() const;
