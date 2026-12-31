@@ -13,7 +13,7 @@ using paint::Button;
 
 namespace {
 
-constexpr int MAIN_ITEMS = 4;
+constexpr int MAIN_ITEMS = 5;
 constexpr int SETTINGS = 6;
 
 int wrapped(int value, int count) {
@@ -78,18 +78,34 @@ Title::Action Title::update(uint32_t pressed) {
 		if (confirmed) {
 			switch (selection) {
 			case 0:
+				extra_selected = false;
 				page = Page::RANK;
 				selection = saved.settings.rank;
 				break;
 			case 1:
-				open_scores(Rank(saved.settings.rank), -1);
+				if (!save::extra_unlocked(saved.settings)) {
+					return Action::NONE;
+				}
+				extra_selected = true;
+				page = Page::SHOTTYPE;
+				selection = saved.settings.shottype;
 				break;
 			case 2:
+				open_scores(Rank(saved.settings.rank), -1);
+				break;
+			case 3:
 				page = Page::SETTINGS;
 				selection = 0;
 				break;
 			default:
 				return Action::QUIT;
+			}
+			return Action::MOVED;
+		}
+		if (vertical && !save::extra_unlocked(saved.settings)) {
+			selection = wrapped((selection + vertical), MAIN_ITEMS);
+			if (selection == 1) {
+				selection = wrapped((selection + vertical), MAIN_ITEMS);
 			}
 			return Action::MOVED;
 		}
@@ -105,22 +121,27 @@ Title::Action Title::update(uint32_t pressed) {
 			open();
 			return Action::MOVED;
 		}
-		return choose(save::RANKS);
+		return choose(4);
 	case Page::SHOTTYPE:
 		if (confirmed) {
 			saved.settings.shottype = selection;
-			return Action::STARTED;
+			return (extra_selected ? Action::STARTED_EXTRA : Action::STARTED);
 		}
 		if (back) {
-			page = Page::RANK;
-			selection = saved.settings.rank;
+			if (extra_selected) {
+				open();
+				selection = 1;
+			} else {
+				page = Page::RANK;
+				selection = saved.settings.rank;
+			}
 			return Action::MOVED;
 		}
 		return choose(3);
 	case Page::SCORES:
 		if (confirmed || back) {
 			open();
-			selection = 1;
+			selection = 2;
 			return Action::MOVED;
 		}
 		if (horizontal) {
@@ -132,7 +153,7 @@ Title::Action Title::update(uint32_t pressed) {
 	case Page::SETTINGS:
 		if (back || (confirmed && (selection == (SETTINGS - 1)))) {
 			open();
-			selection = 2;
+			selection = 3;
 			return Action::MOVED;
 		}
 		if (horizontal || (confirmed && (selection >= 2))) {
@@ -145,7 +166,7 @@ Title::Action Title::update(uint32_t pressed) {
 
 void Title::draw_main() const {
 	static constexpr const char *ITEMS[MAIN_ITEMS] = {
-		"Start", "High scores", "Settings", "Quit"
+		"Start", "Extra Start", "High scores", "Settings", "Quit"
 	};
 	static constexpr paint::Hint CHOOSE[] = { { Button::CIRCLE, "Choose" } };
 	static constexpr paint::Hint PLAY[] = {
@@ -153,11 +174,19 @@ void Title::draw_main() const {
 	};
 	// Like in the original: yellow in the middle, and white for the chosen line.
 	const bool ranks = (page == Page::RANK);
-	for (int i = 0; i < 4; i++) {
+	const int count = (ranks ? 4 : MAIN_ITEMS);
+	const int top = (ranks ? 158 : 148);
+	const int step = (ranks ? 22 : 20);
+	const bool unlocked = save::extra_unlocked(saved.settings);
+	for (int i = 0; i < count; i++) {
+		const bool locked = (!ranks && (i == 1) && !unlocked);
+		const uint32_t color = (locked
+			? paint::FADED
+			: ((i == selection) ? paint::WHITE : paint::YELLOW)
+		);
 		paint::outlined(
-			FONT_MEDIUM, (layout::SCREEN_W / 2), (158 + (i * 22)),
-			((i == selection) ? paint::WHITE : paint::YELLOW),
-			(ranks ? hud::rank_name(Rank(i)) : ITEMS[i]), Align::CENTER
+			FONT_MEDIUM, (layout::SCREEN_W / 2), (top + (i * step)),
+			color, (ranks ? hud::rank_name(Rank(i)) : ITEMS[i]), Align::CENTER
 		);
 	}
 	if (ranks) {
@@ -216,10 +245,16 @@ void Title::draw_scores() const {
 			FONT_MEDIUM, 176, y, (fresh ? paint::YELLOW : paint::WHITE),
 			((long(s.score) * 10) + ((s.continues > 9) ? 9 : s.continues))
 		);
-		std::snprintf(
-			line, sizeof(line), (s.cleared ? "Cleared Stage %d" : "Fell in Stage %d"),
-			(s.stage + 1)
-		);
+		if (s.stage == 5) {
+			std::snprintf(
+				line, sizeof(line), (s.cleared ? "Cleared Extra" : "Fell in Extra")
+			);
+		} else {
+			std::snprintf(
+				line, sizeof(line), (s.cleared ? "Cleared Stage %d" : "Fell in Stage %d"),
+				(s.stage + 1)
+			);
+		}
 		paint::outlined(
 			FONT_SMALL, 214, (y + 3), (s.cleared ? 0xFF90E8A0 : paint::DIM), line
 		);

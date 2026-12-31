@@ -4,7 +4,7 @@ set -euo pipefail
 cd "$(dirname "$0")"
 export PSPDEV="${PSPDEV:-$HOME/pspdev}"
 export PATH="$PATH:$PSPDEV/bin"
-mkdir -p build dist/TH02PSP build/scripted build/menus
+mkdir -p build dist/TH02PSP build/scripted build/menus build/extra
 
 # Tests that run on the PC, with checks for memory mistakes.
 test_flags=(-std=c++17 -O1 -Wall -Wextra -fsanitize=address,undefined -fno-sanitize-recover)
@@ -26,9 +26,9 @@ for job in "${jobs[@]}"; do wait "$job"; done
 ./build/game_test
 ./build/save_test
 ./build/mixer_test dist/TH02PSP/TH02.DAT
-# One run per difficulty.
+# One run per difficulty (including Extra).
 jobs=()
-for rank in 0 1 2 3; do
+for rank in 0 1 2 3 4; do
 	./build/play_test dist/TH02PSP/TH02.DAT $rank & jobs+=($!)
 done
 for job in "${jobs[@]}"; do wait "$job"; done
@@ -42,15 +42,18 @@ jobs=()
 build_psp psp 0 & jobs+=($!)
 build_psp psp_menus 2 & jobs+=($!)
 build_psp psp_scripted 1 & jobs+=($!)
+build_psp psp_extra 3 & jobs+=($!)
 failed=0
 for job in "${jobs[@]}"; do wait "$job" || failed=1; done
-grep -h -A8 -E "warning|error" build/psp.log build/psp_scripted.log build/psp_menus.log || true
+grep -h -A8 -E "warning|error" build/psp.log build/psp_scripted.log build/psp_menus.log build/psp_extra.log || true
 [ "$failed" = 0 ]
 cp build/psp/EBOOT.PBP dist/TH02PSP/
 cp build/psp_scripted/EBOOT.PBP build/scripted/
 cp build/psp_menus/EBOOT.PBP build/menus/
+cp build/psp_extra/EBOOT.PBP build/extra/
 if [ -f dist/TH02PSP/TH02.DAT ]; then
 	cp dist/TH02PSP/TH02.DAT build/scripted/
 	cp dist/TH02PSP/TH02.DAT build/menus/
+	cp dist/TH02PSP/TH02.DAT build/extra/
 fi
 ls -l dist/TH02PSP/EBOOT.PBP

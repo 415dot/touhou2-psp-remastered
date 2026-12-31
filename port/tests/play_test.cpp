@@ -16,8 +16,11 @@ static uint8_t bot(const World &world) {
 	static constexpr int LOOKAHEAD = 24;
 	const Player &p = world.player;
 	int target_x = 208;
-	if (world.boss_active || world.midboss_active) {
-		const int offset = (((world.data.number == 4) && world.boss_active)
+	const bool boss = (
+		world.boss_active || (world.midboss_active && (world.data.number != 5))
+	);
+	if (boss) {
+		const int offset = ((((world.data.number == 4) || (world.data.number == 5)) && world.boss_active)
 			? 64
 			: (((world.data.number == 3) && world.boss_active) ? 32 : 16)
 		);
@@ -86,16 +89,18 @@ int main(int argc, char **argv) {
 	}
 	int failures = 0;
 	const int only_rank = ((argc > 2) ? std::atoi(argv[2]) : -1);
-	for (int rank = 0; rank < 4; rank++) {
+	for (int rank = 0; rank < 5; rank++) {
 		if ((only_rank >= 0) && (rank != only_rank)) {
 			continue;
 		}
+		const int first_stage = ((rank == 4) ? 5 : 0);
+		const int end_stage = ((rank == 4) ? 6 : 5);
 		for (unsigned int seed = 1; seed <= 3; seed++) {
 			auto world = std::make_unique<World>(
-				stages[0], Rank(rank), seed, 0, int(seed - 1)
+				stages[first_stage], Rank(rank), seed, 0, int(seed - 1)
 			);
-			for (int stage = 0; stage < STAGES; stage++) {
-				if (stage) {
+			for (int stage = first_stage; stage < end_stage; stage++) {
+				if (stage != first_stage) {
 					world = std::make_unique<World>(stages[stage], seed, *world);
 				}
 				long frames = 0;

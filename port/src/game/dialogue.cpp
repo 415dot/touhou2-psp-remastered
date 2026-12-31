@@ -15,7 +15,7 @@ constexpr int CHARACTERS_END = ((2 * LINE_LENGTH) + 8);
 enum Face : uint8_t {
 	NEUTRAL, HUSHED, ANGRY, JOY, FROWN, FALL, CRY, SWEAT, GENJII, RIKA, QUESTION,
 	FLIRTY, MEIRA, MEIRA_SWEAT, MIMA_SMILE, MIMA_FROWN, MARISA_SMILE,
-	MARISA_FROWN
+	MARISA_FROWN, EXRIKA_SMILE, EXRIKA_FROWN, FACE_NONE
 };
 
 constexpr Face STAGE_1_FACES[] = {
@@ -77,6 +77,17 @@ constexpr Face STAGE_5_FACES[] = {
 	// Form 2 defeat post-boss (53..56; portrait hidden during this sequence)
 	MIMA_FROWN, MIMA_FROWN, MIMA_FROWN, MIMA_FROWN,
 };
+constexpr Face STAGE_6_FACES[] = {
+	// Pre-boss intro (0..2)
+	FACE_NONE, NEUTRAL, FACE_NONE,
+	// Pre-boss Rika (3..24)
+	EXRIKA_SMILE, NEUTRAL, EXRIKA_SMILE, HUSHED, EXRIKA_SMILE, ANGRY,
+	EXRIKA_SMILE, EXRIKA_SMILE, EXRIKA_SMILE, SWEAT, EXRIKA_SMILE, SWEAT,
+	EXRIKA_SMILE, SWEAT, EXRIKA_SMILE, EXRIKA_SMILE, SWEAT, EXRIKA_SMILE,
+	FROWN, GENJII, FROWN, EXRIKA_SMILE,
+	// Post-boss (25..30)
+	JOY, EXRIKA_FROWN, JOY, GENJII, GENJII, FROWN,
+};
 
 struct Script {
 	const Face *faces;
@@ -95,6 +106,7 @@ constexpr Script SCRIPTS[STAGES] = {
 	{ STAGE_3_FACES, 8, boxes(STAGE_3_FACES), -1, 0, 0, 0 },
 	{ STAGE_4_FACES, 35, boxes(STAGE_4_FACES), 24, 176, 64, SPRITE_MARISA },
 	{ STAGE_5_FACES, 44, boxes(STAGE_5_FACES), 43, 144, 64, SPRITE_MIMA },
+	{ STAGE_6_FACES, 25, boxes(STAGE_6_FACES), 3, 160, 48, SPRITE_SIGMA },
 };
 
 // The screen turns white and back.
@@ -109,7 +121,10 @@ int World::dialogue_face() const {
 const char *World::dialogue_speaker() const {
 	switch (dialogue_face()) {
 	case GENJII: return "Genjii";
-	case RIKA: return "Rika";
+	case RIKA:
+	case EXRIKA_SMILE:
+	case EXRIKA_FROWN: return "Rika";
+	case FACE_NONE: return "???";
 	case MEIRA:
 	case MEIRA_SWEAT: return "Meira";
 	case MIMA_SMILE:
@@ -173,6 +188,10 @@ void World::dialogue_start(Dialogue::Mode mode) {
 			dialogue.box = 53;
 			dialogue.sequence_end = 57;
 		}
+	} else if ((data.number == 5) && (mode == Dialogue::Mode::BEFORE_BOSS)) {
+		hide_tiles = true;
+		draw.truncate(0);
+		sprite_bank = SpriteBank::SIGMA;
 	}
 	// Everything outside the box stays as it was in the last frame.
 	dialogue.scene_commands = draw.count();
@@ -303,6 +322,12 @@ bool World::dialogue_update(uint8_t keys) {
 					);
 				}
 				sounds.play(SOUND_SLASH);
+			} else if (data.number == 5) {
+				sprite_bank = SpriteBank::SIGMA;
+				draw.truncate(0);
+				draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
+				draw.sprite((script.boss_x + 64), script.boss_y, (script.boss_sprite + 1));
+				sounds.play(SOUND_SLASH);
 			} else {
 				draw.truncate(d.scene_commands);
 				draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
@@ -387,7 +412,8 @@ bool World::dialogue_update(uint8_t keys) {
 		draw.veil(left, (BOX_TOP - 1), w, 1, rgba(EDGE, 120));
 	}
 	const bool hide_face = (
-		(data.number == 4) && (d.mode == Dialogue::Mode::AFTER_BOSS)
+		((data.number == 4) && (d.mode == Dialogue::Mode::AFTER_BOSS)) ||
+		(dialogue_face() == FACE_NONE)
 	);
 	if (d.text_shown() && !hide_face) {
 		draw.veil(
@@ -406,18 +432,35 @@ void World::bonus_start() {
 	phase = Phase::BONUS;
 	phase_frame = 0;
 	palette.tone = 62;
-	bonus.rows[0] = (int(rank) * 2000);
-	bonus.rows[1] = ((performance + 16) * 200);
-	bonus.rows[2] = at_least_0(2500 - (stage_bombs * 500));
-	bonus.rows[3] = at_least_0(3000 - (stage_misses * 1000));
-	bonus.rows[4] = ((4 - START_BOMBS) * 800);
-	bonus.rows[5] = ((4 - START_LIVES) * 1000);
-	bonus.sum = 0;
-	for (const int row : bonus.rows) {
-		bonus.sum += (row / 10);
-	}
-	if (bonus.sum > SUM_MAX) {
-		bonus.sum = SUM_MAX;
+	if (data.number == 5) {
+		bonus.is_extra = true;
+		bonus.row_count = 4;
+		bonus.rows[0] = 10000;
+		bonus.rows[1] = at_least_0(20000 - (stage_misses * 4000));
+		bonus.rows[2] = at_least_0(20000 - (stage_bombs * 4000));
+		bonus.rows[3] = ((at_least_0(20000 - sigma.fight_frames) / 10) * 10);
+		bonus.rows[4] = 0;
+		bonus.rows[5] = 0;
+		bonus.sum = 0;
+		for (int i = 0; i < 4; i++) {
+			bonus.sum += (bonus.rows[i] / 10);
+		}
+	} else {
+		bonus.is_extra = false;
+		bonus.row_count = Bonus::ROWS;
+		bonus.rows[0] = (int(rank) * 2000);
+		bonus.rows[1] = ((performance + 16) * 200);
+		bonus.rows[2] = at_least_0(2500 - (stage_bombs * 500));
+		bonus.rows[3] = at_least_0(3000 - (stage_misses * 1000));
+		bonus.rows[4] = ((4 - START_BOMBS) * 800);
+		bonus.rows[5] = ((4 - START_LIVES) * 1000);
+		bonus.sum = 0;
+		for (const int row : bonus.rows) {
+			bonus.sum += (row / 10);
+		}
+		if (bonus.sum > SUM_MAX) {
+			bonus.sum = SUM_MAX;
+		}
 	}
 	bonus.point_items = point_items;
 	bonus.total = (bonus.sum * 10 * point_items);

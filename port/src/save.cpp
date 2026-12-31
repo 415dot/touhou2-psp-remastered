@@ -5,7 +5,18 @@
 
 namespace {
 
-constexpr uint32_t VERSION = 1;
+constexpr uint32_t VERSION = 2;
+constexpr uint32_t VERSION_V1 = 1;
+
+struct FileV1 {
+	char magic[8];
+	uint32_t version;
+	uint32_t checksum;
+	struct {
+		save::Settings settings;
+		save::Score scores[4][save::SCORES];
+	} data;
+};
 
 struct File {
 	char magic[8];
@@ -14,9 +25,10 @@ struct File {
 	save::Data data;
 };
 static_assert(sizeof(save::Score) == 12);
-static_assert(sizeof(File) == (16 + 8 + (4 * 5 * 12)));
+static_assert(sizeof(FileV1) == (16 + 8 + (4 * 5 * 12)));
+static_assert(sizeof(File) == (16 + 8 + (5 * 5 * 12)));
 
-uint32_t checksum(const save::Data &data) {
+template <class T> uint32_t checksum_of(const T &data) {
 	const auto *bytes = reinterpret_cast<const uint8_t *>(&data);
 	uint32_t sum = 2166136261u;
 	for (size_t i = 0; i < sizeof(data); i++) {
@@ -25,30 +37,58 @@ uint32_t checksum(const save::Data &data) {
 	return sum;
 }
 
+bool valid_settings(const save::Settings &s) {
+	return (
+		(s.music_volume <= save::VOLUME_MAX) && (s.sound_volume <= save::VOLUME_MAX) &&
+		(s.effects <= save::EffectLevel::REDUCED) && (s.shake <= 1) &&
+		(s.speed_shown <= 1) && (s.rank < 4) && (s.shottype < 3)
+	);
+}
+
 bool read(save::Data &data, const char *path) {
 	FILE *file = std::fopen(path, "rb");
 	if (!file) {
 		return false;
 	}
-	File content;
-	const bool complete = (std::fread(&content, 1, sizeof(content), file) == sizeof(content));
+	std::fseek(file, 0, SEEK_END);
+	const long size = std::ftell(file);
+	std::fseek(file, 0, SEEK_SET);
+	if (size == long(sizeof(File))) {
+		File content;
+		const bool complete = (std::fread(&content, 1, sizeof(content), file) == sizeof(content));
+		std::fclose(file);
+		if (
+			!complete || std::memcmp(content.magic, "TH02SAVE", 8) ||
+			(content.version != VERSION) ||
+			(content.checksum != checksum_of(content.data)) ||
+			!valid_settings(content.data.settings)
+		) {
+			return false;
+		}
+		data = content.data;
+		return true;
+	}
+	if (size == long(sizeof(FileV1))) {
+		FileV1 content;
+		const bool complete = (std::fread(&content, 1, sizeof(content), file) == sizeof(content));
+		std::fclose(file);
+		if (
+			!complete || std::memcmp(content.magic, "TH02SAVE", 8) ||
+			(content.version != VERSION_V1) ||
+			(content.checksum != checksum_of(content.data)) ||
+			!valid_settings(content.data.settings)
+		) {
+			return false;
+		}
+		data = {};
+		data.settings = content.data.settings;
+		for (int r = 0; r < 4; r++) {
+			std::memcpy(data.scores[r], content.data.scores[r], sizeof(data.scores[r]));
+		}
+		return true;
+	}
 	std::fclose(file);
-	if (
-		!complete || std::memcmp(content.magic, "TH02SAVE", 8) ||
-		(content.version != VERSION) || (content.checksum != checksum(content.data))
-	) {
-		return false;
-	}
-	const save::Settings &s = content.data.settings;
-	if (
-		(s.music_volume > save::VOLUME_MAX) || (s.sound_volume > save::VOLUME_MAX) ||
-		(s.effects > save::EffectLevel::REDUCED) || (s.shake > 1) ||
-		(s.speed_shown > 1) || (s.rank >= save::RANKS) || (s.shottype >= 3)
-	) {
-		return false;
-	}
-	data = content.data;
-	return true;
+	return false;
 }
 
 // Where a new file is written before it takes the old one's place.
@@ -76,7 +116,7 @@ bool save::store(const Data &data, const char *path) {
 	std::memcpy(content.magic, "TH02SAVE", 8);
 	content.version = VERSION;
 	content.data = data;
-	content.checksum = checksum(content.data);
+	content.checksum = checksum_of(content.data);
 	FILE *file = std::fopen(unfinished, "wb");
 	if (!file) {
 		return false;

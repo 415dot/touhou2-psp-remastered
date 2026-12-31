@@ -374,7 +374,7 @@ void World::enemies_update() {
 		int interval = t.fire_frames;
 		if (rank == Rank::EASY) {
 			interval *= 2;
-		} else if (rank >= Rank::HARD) {
+		} else if ((rank == Rank::HARD) || (rank == Rank::LUNATIC)) {
 			interval /= 2;
 		}
 		if ((interval > 1) && ((e.age % interval) == 0)) {

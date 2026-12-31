@@ -34,7 +34,7 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 17;
+constexpr int BUILD = 18;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
 constexpr unsigned int RED = 0xFF4040FF;
@@ -201,8 +201,10 @@ uint8_t stage_keys(World &world, uint32_t) {
 	if (world.player.invincible_frames < 5) {
 		world.player.invincible_frames = 5;
 	}
-	const bool boss = (world.boss_active || world.midboss_active);
-	const int offset = (((world.data.number == 4) && world.boss_active)
+	const bool boss = (
+		world.boss_active || (world.midboss_active && (world.data.number != 5))
+	);
+	const int offset = ((((world.data.number == 4) || (world.data.number == 5)) && world.boss_active)
 		? 64
 		: (((world.data.number == 3) && world.boss_active) ? 32 : 16)
 	);
@@ -267,6 +269,11 @@ int main() {
 
 	save::Data saved;
 	save::load(saved, SAVE_FILE);
+#ifdef SCRIPTED_INPUT
+	if (SCRIPTED_INPUT == 3) {
+		saved.settings.cleared_shots = 0x07;
+	}
+#endif
 	bool unsaved = false;
 	const save::Settings &settings = saved.settings;
 	const auto apply_volume = [&] {
@@ -334,6 +341,12 @@ int main() {
 			settings.shottype
 		));
 	};
+	const auto start_extra = [&] {
+		enter_stage(std::make_unique<World>(
+			stages[5], Rank::EXTRA, loops, saved.scores[int(Rank::EXTRA)][0].score,
+			settings.shottype
+		));
+	};
 	// Every run counts, also one that goes on after a game over.
 	const auto keep_score = [&] {
 		const int place = save::add(saved, int(world->rank), score_of(*world));
@@ -363,11 +376,22 @@ int main() {
 			}
 		}
 		if (world->phase == Phase::FINISHED) {
-			if ((world->data.number + 1) < STAGES) {
+			if (world->data.number < 4) {
 				enter_stage(std::make_unique<World>(
 					stages[world->data.number + 1], loops, *world
 				));
 				return;
+			}
+			if (world->data.number == 5) {
+				saved.settings.cleared_shots |= uint8_t(1 << (3 + world->shottype));
+				unsaved = true;
+				title.open_scores(Rank::EXTRA, keep_score());
+				leave_stage();
+				return;
+			}
+			if (world->continues_used == 0) {
+				saved.settings.cleared_shots |= uint8_t(1 << world->shottype);
+				unsaved = true;
 			}
 			const int place = keep_score();
 			menu = {};
@@ -437,6 +461,11 @@ int main() {
 				write_save();
 				start_stage(Rank(settings.rank));
 				break;
+			case Title::Action::STARTED_EXTRA:
+				unsaved = true;
+				write_save();
+				start_extra();
+				break;
 			case Title::Action::QUIT:
 				running = false;
 				break;
@@ -453,7 +482,11 @@ int main() {
 					audio::mixer.pause(false);
 				} else if (confirmed && (menu.selection == 1)) {
 					keep_score();
-					start_stage(world->rank);
+					if (world->rank == Rank::EXTRA) {
+						start_extra();
+					} else {
+						start_stage(world->rank);
+					}
 				} else if (confirmed) {
 					keep_score();
 					title.open();
@@ -461,7 +494,9 @@ int main() {
 				}
 			} else if (world->phase == Phase::GAME_OVER) {
 				constexpr int FRAMES_BEFORE_PROMPT = 40;
-				const bool may_continue = (world->continues_used < CONTINUES_MAX);
+				const bool may_continue = (
+					(world->rank != Rank::EXTRA) && (world->continues_used < CONTINUES_MAX)
+				);
 				if (menu.game_over_frames < FRAMES_BEFORE_PROMPT) {
 					menu.game_over_frames++;
 				} else if (menu.game_over_frames == FRAMES_BEFORE_PROMPT) {

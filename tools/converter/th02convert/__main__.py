@@ -100,6 +100,8 @@ def convert(source, output, previews=None):
             "orbs": pack.sheet_entry(images.read_bfnt(files["stage3_b.btt"])),
             "mima1": pack.sheet_entry(images.read_bfnt(files["mima1.bft"])),
             "mima2": pack.sheet_entry(images.read_bfnt(files["mima2.bft"])),
+            "sigma1": pack.sheet_entry(images.read_bfnt(files["stage5b1.bft"])),
+            "sigma2": pack.sheet_entry(images.read_bfnt(files["stage5b2.bft"])),
             "endft": pack.sheet_entry(images.read_bfnt(files["endft.bft"])),
             "end.text": pack.end_text_entry(
                 *[

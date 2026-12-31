@@ -55,16 +55,23 @@ void draw_bonus(const Bonus &bonus) {
 		"Difficulty", "Performance", "Bombs saved", "Lives saved", "First bombs",
 		"First lives"
 	};
+	static constexpr const char *EXTRA_LABELS[4] = {
+		"Extra clear", "Lives saved", "Bombs saved", "Time bonus"
+	};
 	constexpr int X = 34;
 	constexpr int RIGHT = (VIEW_W - X);
 	constexpr int ROW = 20;
 	veil();
 	paint::outlined(
-		FONT_LARGE, VIEW_CENTER, 24, paint::YELLOW, "Stage Clear", Align::CENTER
+		FONT_LARGE, VIEW_CENTER, 24, paint::YELLOW,
+		(bonus.is_extra ? "Extra Clear" : "Stage Clear"), Align::CENTER
 	);
-	int y = 66;
-	for (int i = 0; i < Bonus::ROWS; i++) {
-		paint::outlined(FONT_SMALL, X, (y + 2), paint::DIM, LABELS[i]);
+	int y = (bonus.is_extra ? 78 : 66);
+	for (int i = 0; i < bonus.row_count; i++) {
+		paint::outlined(
+			FONT_SMALL, X, (y + 2), paint::DIM,
+			(bonus.is_extra ? EXTRA_LABELS[i] : LABELS[i])
+		);
 		paint::number(FONT_MEDIUM, RIGHT, y, paint::WHITE, bonus.rows[i]);
 		y += ROW;
 	}
@@ -82,13 +89,15 @@ void draw_bonus(const Bonus &bonus) {
 }
 
 const char *hud::rank_name(Rank rank) {
-	static constexpr const char *NAMES[] = { "Easy", "Normal", "Hard", "Lunatic" };
+	static constexpr const char *NAMES[] = {
+		"Easy", "Normal", "Hard", "Lunatic", "Extra"
+	};
 	return NAMES[int(rank)];
 }
 
 uint32_t hud::rank_color(Rank rank) {
 	static constexpr uint32_t COLORS[] = {
-		0xFF90E8A0, 0xFFF0D890, 0xFF80A8FF, 0xFFE890F0
+		0xFF90E8A0, 0xFFF0D890, 0xFF80A8FF, 0xFFE890F0, 0xFFFF8880
 	};
 	return COLORS[int(rank)];
 }
@@ -148,7 +157,11 @@ void hud::draw_messages(const World &world) {
 			if (alpha > 0) {
 				const uint32_t a = (uint32_t(alpha) << 24);
 				char stage[24];
-				std::snprintf(stage, sizeof(stage), "Stage %d", (world.data.number + 1));
+				if (world.data.number == 5) {
+					std::snprintf(stage, sizeof(stage), "Extra Stage");
+				} else {
+					std::snprintf(stage, sizeof(stage), "Stage %d", (world.data.number + 1));
+				}
 				paint::outlined(
 					FONT_LARGE, VIEW_CENTER, 104, ((paint::YELLOW & 0xFFFFFF) | a),
 					stage, Align::CENTER

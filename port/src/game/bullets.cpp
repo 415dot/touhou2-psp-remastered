@@ -245,7 +245,7 @@ void World::bullet_move_specially(Bullet &bullet) {
 }
 
 void World::bullets_set_stack_multiplier(uint8_t v) {
-	bullet_stack = ((rank >= Rank::HARD) ? v : 0);
+	bullet_stack = (((rank == Rank::HARD) || (rank == Rank::LUNATIC)) ? v : 0);
 }
 
 void World::bullets_update() {

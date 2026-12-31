@@ -24,6 +24,13 @@ uint32_t input_read() {
 		{ 1400, 0 }, { 1405, PSP_CTRL_START }, // pauses
 		{ 1580, 0 }, { 1585, PSP_CTRL_DOWN }, { 1760, 0 }, { 1765, PSP_CTRL_UP },
 		{ 1800, 0 }, { 1805, PSP_CTRL_CIRCLE }, // resumes
+#elif SCRIPTED_INPUT == 3
+		// Title -> Extra Start -> Type C -> play.
+		{ 120, 0 }, { 125, PSP_CTRL_DOWN },
+		{ 180, 0 }, { 185, PSP_CTRL_CIRCLE },
+		{ 240, 0 }, { 245, PSP_CTRL_DOWN },
+		{ 260, 0 }, { 265, PSP_CTRL_DOWN },
+		{ 320, 0 }, { 325, PSP_CTRL_CIRCLE },
 #else
 		// Start -> Rank -> Shot Type (choose Type B) -> play.
 		{ 120, 0 }, { 125, PSP_CTRL_START },

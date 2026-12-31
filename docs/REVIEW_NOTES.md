@@ -173,3 +173,53 @@ Notes for the post-port review of each build.
 - **Shot Type C & Bomb C in PPSSPP:** verified by PC unit tests and 20/60 `play_test` runs, not visually captured in PPSSPP.
 - **High-power Shot B homing in PPSSPP:** the Stage 1 scripted capture only reached Power 5/80 before Stage Clear, so level 9 homing shots were verified by PC unit tests and `play_test` rather than a screenshot.
 - **Original comparison:** shot patterns, damage tables, and bomb visuals were translated from ReC98 without a side-by-side PC-98 emulator capture.
+
+## Build 18: Extra Stage
+
+### Implementation notes
+- **Converter (`TH02.DAT` v12):**
+  - Raised `sound.STAGES` to `6`, added `song5.stage` (`stage5.m`) and `song5.boss` (`boss5.m`), and packed `stage5.*` automatically.
+  - Added `sigma1` (`stage5b1.bft`, 8× 64×96) and `sigma2` (`stage5b2.bft`, 6× 64×96). Omitted `all.pi`, `but.pi`, and `extra.pi` since the port uses English plain-text menus and results per `docs/decisions.md`.
+- **Evil Eye Sigma emblem (`tools/art/make_assets.py`, `draw_list.hpp`, `assets.hpp`):**
+  - Added `emblem_sigma()` at `(384, 0)` in `effects.bin` (`EFFECT_EYE`): an open mechanical eye with compass ticks, almond eyelid contour, spoked iris, vertical slit pupil, and highlight. Shifts from violet-crimson to crimson-gold in Phase 9.
+- **Core rules & `Rank::EXTRA` (`world.hpp`, `stage.cpp`, `bullets.cpp`, `enemies.cpp`, `player.cpp`, `boss.cpp`):**
+  - Added `Rank::EXTRA`, raised `STAGES = 6`, added `SpriteBank::SIGMA`, `MidbossX`, `SigmaBlast`, and `Sigma`, and added row 5 to `STAGE_RULES` (`{ 0xC8, 0, 1800, { 0, 0 }, 1, 2 }`).
+  - Per ReC98: Extra starts with 2 lives and 1 bomb (respawning with 1 bomb, or 3 on last life), has no bullet stack, does not halve enemy fire intervals, and retains the ×8 item point multiplier (`items.cpp`).
+- **Extra midboss (`stage6_midboss.cpp`):**
+  - Translated the timed tile-opening pellet sequence (`4-way`, `8-way`, and `16-way` rings across 420 frames), resetting `midboss_progress = -1` on frame 1 so it does not re-trigger.
+- **Evil Eye Sigma (`stage6_sigma.cpp`):**
+  - Translated all 5 phases and 10 attacks (pellet rain, twin blasts, triangle rings, ring blasts, bouncing billiard balls with 5-laser fan, seeking blast trails, targeted blasts, sweeping spreads, ball spirals, and sweep rings), expanding dotted background rings, blast lifecycle (`state 1 -> 2 -> 3 -> 4 -> 0`), 2/3 hitboxes, Phase 9 defeat at 1,300 damage (+300,000 score), and the 224-frame vertical death beam.
+- **Dialogue, Extra Clear bonus & `StageView` (`dialogue.cpp`, `stage_view.hpp`, `stage_view.cpp`):**
+  - Added `EXRIKA_SMILE`, `EXRIKA_FROWN`, and `FACE_NONE` (`"???"` with no portrait frame), all 31 Extra Stage dialogue boxes, and the 4-row Extra Clear bonus (`10000`, `20000 - misses * 4000`, `20000 - bombs * 4000`, `((20000 - fight_frames) / 10) * 10`, multiplied by `point_items`).
+- **Save v2, HUD, Title & Main (`save.*`, `hud.cpp`, `title.*`, `main.cpp`, `input.cpp`, `build.sh`):**
+  - Raised `save::RANKS` to `5` (including Extra high scores) and added `Settings::cleared_shots` bitfield (`0x07` for main 1cc clears with A/B/C unlocking Extra; bits 3..5 for Extra clears). Added backward-compatible migration from v1 `TH02.SAV` files.
+  - Updated the title menu to 5 items (`Start`, `Extra Start`, `High scores`, `Settings`, `Quit`) with locked `Extra Start` dimmed and skipped in both directions. Disallowed continues in Extra, added `"Extra Stage"` and `"Extra Clear"` HUD text, and added `SCRIPTED_INPUT == 3` (`build/extra/EBOOT.PBP`).
+
+### Memory
+- `TH02.DAT` v12 file size: **71,697,728 bytes** (112 entries)
+- `TH02.DAT` v12 resident base: **6,549,120 bytes (~6.25 MB)** (+102,208 bytes over Build 17)
+- `song5.stage`: **4,198,192 bytes**
+- `song5.boss`: **6,551,152 bytes**
+- Combined Extra Stage song pair: **10,749,344 bytes (~10.25 MB)** (new peak song buffer; total `base + song5` is **16.50 MB**, inside the ~24 MB PSP-1000 budget).
+
+### Tested
+- Converter unit tests: 33/33 passed.
+- `port/build.sh`: 0 warnings across all 4 PSP builds (`psp`, `psp_menus`, `psp_scripted`, `psp_extra`); all PC unit tests passed (`frame_pacer`, `button_gate`, `data_file`, `game` including `test_extra_stage()`, `save` including v1->v2 migration and unlock flags, `mixer`, and **63/63 `play_test` runs** across Stages 1–5 on 4 ranks + Extra Stage on Shot Types A/B/C; max 779 draw commands in Extra, max 958 overall out of 2048).
+- PPSSPP menus run (`b18_menus`, fresh save): verified 5-item title menu with dimmed `Extra Start` cleanly spaced inside the circle, cursor skipping locked `Extra Start` in both directions, High scores, Settings, Rank, Shot Type, and Stage 1 (`59.9 fps`, `0.5–0.8 ms`).
+- PPSSPP Extra Stage run (`b18_extra`, Shot Type C): verified unlocked `Extra Start`, `Type C - Power` selection, Extra Stage with orange Yin-Yang orbs and 1 starting bomb, Bomb C crimson light curtains, Extra midboss tile openings, purple/green/crimson stage sections, Rika pre-boss dialogue (`EXRIKA_SMILE`), seamless 128×96 Evil Eye Sigma sprite, open mechanical eye emblem (shifting violet-crimson to crimson-gold in Phase 9), expanding dotted rings, blasts, bouncing billiard balls and 5-laser fan, death beam disintegration (+3,000,000 score jump), post-boss dialogue, 4-row `Extra Clear` bonus screen (`Bonus 51430`), and `< Extra >` High scores (`5081080 Cleared Extra 2026-12-31`). Frame rate stayed at `59.9 fps` with `0.3–2.9 ms` work time throughout.
+
+### Not tested / guesses
+- **Real PSP hardware:** Builds 12–18 have only run in PPSSPP; PSP-1000 memory headroom (6.25 MB base + 10.25 MB peak song buffer = 16.50 MB) is unverified on hardware.
+- **Original comparison:** Extra Stage patterns, timings, and boss visuals were translated from ReC98 without a side-by-side PC-98 emulator capture.
+- **Bomb C picture (`bomb3.pi`) in PPSSPP:** the crimson light curtains were captured in `b18_extra6.png`; the brief `bomb3.pi` window fell between 2-second screenshots and was verified by PC tests (`test_shottypes_and_bombs`).
+- **Japanese overlay images:** `all.pi`, `but.pi`, and `extra.pi` are omitted because the port uses English plain-text menus and result screens.
+- **Instrument balance:** `stage5.m` and `boss5.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.
+
+## Final handoff checklist (`docs/HANDOFF.md`)
+
+- [x] Builds 13–18 completed with one local commit and tag each (`build-13` through `build-18`).
+- [x] Stages 1–5, Good/Bad endings, Staff Roll, Final Verdict, all 3 shot types/bombs, and Extra Stage playable start to finish.
+- [x] Zero compiler warnings in `port/build.sh`; all PC unit tests and 63/63 `play_test` runs pass.
+- [x] Every stage and boss emblem visually checked in PPSSPP at `59.9 fps` and well below `16 ms`.
+- [x] No game data, `TH02.DAT`, `previews/`, `port/art/`, `port/dist/`, or temporary PNGs committed to Git.
+- [x] Open gaps (real PSP hardware since Build 11 / PSP-1000, side-by-side PC-98 comparison, estimated instrument balance, future practice mode/replays) remain honestly documented above.

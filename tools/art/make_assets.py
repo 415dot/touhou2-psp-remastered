@@ -131,6 +131,7 @@ def effects():
     put(0, 384, emblem_stones())
     put(128, 384, emblem_marisa())
     put(256, 0, emblem_mima())
+    put(384, 0, emblem_sigma())
     # Small pictures fit at (0, 192).
     write("effects.bin", swizzle((sheet * 255).round().astype(np.uint8)))
     Image.fromarray((sheet * 255).astype(np.uint8)).save(PREVIEW / "effects.png")
@@ -376,6 +377,76 @@ def emblem_mima():
         for rad, turn, sz in ((0.44, -0.18, 0.11), (0.38, 0.07, 0.09), (0.64, -0.02, 0.08)):
             px, py = at(rad, turn)
             four_star(d, px, py, sz, sz * 0.28, c, 210, 255)
+
+    return emblem(shapes)
+
+
+def emblem_sigma():
+    """An open mechanical eye inside double arcane rings, for Evil Eye Sigma."""
+    def shapes(d, at, circle):
+        c = 64 * SCALE
+        circle(d, 0.94, 1.4, 195)
+        circle(d, 0.86, 0.9, 130)
+        # Subtle engineer compass ticks around the outer rim.
+        for i in range(24):
+            inner = 0.80 if (i % 6 == 0) else (0.83 if (i % 3 == 0) else 0.86)
+            x0, y0 = at(inner, i / 24)
+            x1, y1 = at(0.94, i / 24)
+            d.line([(x0, y0), (x1, y1)], fill=200 if (i % 6 == 0) else 135,
+                   width=round((1.4 if (i % 6 == 0) else 0.9) * SCALE))
+
+        # Crisp almond eyelid contour.
+        steps = 40
+        eye_w = 0.78 * c
+        eye_h = 0.39 * c
+        upper, lower = [], []
+        for i in range(steps + 1):
+            t = (i / steps) * 2 - 1  # -1..1
+            x = c + t * eye_w
+            curve = (1 - t * t) ** 0.85
+            upper.append((x, c - curve * eye_h))
+            lower.append((x, c + curve * eye_h))
+        almond = upper + lower[-2:0:-1]
+        d.polygon(almond, fill=55)
+        d.line(almond + [almond[0]], fill=255, width=round(2.0 * SCALE), joint="curve")
+
+        # Slight outer brow/lash framing arcs.
+        for sign in (-1, 1):
+            arc = []
+            for i in range(steps + 1):
+                t = (i / steps) * 2 - 1
+                x = c + t * (0.84 * c)
+                curve = (1 - t * t) ** 0.8
+                arc.append((x, c + sign * curve * (0.48 * c)))
+            d.line(arc, fill=145, width=round(1.0 * SCALE), joint="curve")
+
+        # Mechanical radial-spoked iris.
+        circle(d, 0.32, 0, 125)
+        circle(d, 0.32, 1.8, 250)
+        circle(d, 0.25, 0.9, 175)
+        for i in range(16):
+            x0, y0 = at(0.14, i / 16)
+            x1, y1 = at(0.31, i / 16)
+            d.line([(x0, y0), (x1, y1)], fill=215, width=round(0.9 * SCALE))
+
+        # Sharp vertical slit pupil.
+        slit = [
+            (c, c - 0.24 * c),
+            (c + 0.068 * c, c - 0.08 * c),
+            (c + 0.075 * c, c),
+            (c + 0.068 * c, c + 0.08 * c),
+            (c, c + 0.24 * c),
+            (c - 0.068 * c, c + 0.08 * c),
+            (c - 0.075 * c, c),
+            (c - 0.068 * c, c - 0.08 * c),
+        ]
+        d.polygon(slit, fill=10)
+        d.line(slit + [slit[0]], fill=240, width=round(1.1 * SCALE), joint="curve")
+
+        # Specular highlight.
+        hx, hy = c - 0.11 * c, c - 0.10 * c
+        hr = 0.055 * c
+        d.ellipse((hx - hr, hy - hr, hx + hr, hy + hr), fill=255)
 
     return emblem(shapes)
 

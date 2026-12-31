@@ -297,7 +297,7 @@ void World::player_miss_update() {
 		p.top += 4;
 	} else if (p.miss_frame == FRAME_RESPAWN) {
 		p.lives--;
-		p.bombs = 3;
+		p.bombs = ((rank == Rank::EXTRA) ? 1 : 3);
 		if (p.lives == 0) {
 			p.bombs += 2;
 		}

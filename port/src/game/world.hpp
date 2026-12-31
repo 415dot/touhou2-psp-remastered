@@ -25,7 +25,7 @@ enum Key : uint8_t {
 	KEYS_MOVEMENT = (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT),
 };
 
-enum class Rank : uint8_t { EASY, NORMAL, HARD, LUNATIC };
+enum class Rank : uint8_t { EASY, NORMAL, HARD, LUNATIC, EXTRA };
 
 // A removed entity keeps its slot until the start of the next frame.
 enum class Slot : uint8_t { FREE, ALIVE, REMOVED };
@@ -70,6 +70,7 @@ enum SpriteNumber {
 	SPRITE_MARISA_ORB = 138,
 	SPRITE_MIMA = 128,
 	SPRITE_MIMA_ORB = 137,
+	SPRITE_SIGMA = 128,
 };
 
 enum SoundNumber {
@@ -352,10 +353,10 @@ struct StageRules {
 	int scroll_speed; // lines per scroll step
 	int scroll_interval; // frames per scroll step
 };
-constexpr int STAGES = 5;
+constexpr int STAGES = 6;
 extern const StageRules STAGE_RULES[STAGES];
 
-enum class SpriteBank : uint8_t { STAGE, MIMA_SEAL, MARISA, MIMA_1, MIMA_2 };
+enum class SpriteBank : uint8_t { STAGE, MIMA_SEAL, MARISA, MIMA_1, MIMA_2, SIGMA };
 
 struct Midboss4 {
 	int phase = 0; // 0 = fly-in, 1 = fight
@@ -480,6 +481,55 @@ struct Mima {
 	MimaOrb orbs[8] = {};
 };
 
+struct MidbossX {
+	struct Tile {
+		uint8_t state = 0;
+		uint8_t frame = 0;
+		int16_t x = 0, y = 0; // VRAM y (0..399)
+		uint8_t group = 0;
+		uint8_t angle = 0;
+		uint8_t speed = 0;
+	};
+	Tile tiles[30] = {};
+	uint8_t offset = 0;
+};
+
+struct SigmaBlast {
+	uint8_t state = 0; // 0 free, 1 charging, 2 pending trigger, 3 lethal sphere, 4 dissipating
+	uint8_t frame = 0;
+	int16_t x = 0, y = 0;
+	int16_t max_radius = 0;
+	uint8_t sprite = 0;
+	uint8_t radius = 0;
+};
+
+struct Sigma {
+	int phase = 0; // 0..9
+	int attack = 0;
+	int phase_hp = 1800;
+	int fight_frames = 0; // used for Extra clear time bonus (20000 - fight_frames)
+	uint8_t bg_radius = 0;
+	uint8_t blast_step_mask = 7;
+	int8_t blast_margin = 4;
+	// Per-attack state
+	uint8_t rain_spread = 0;
+	int8_t rain_dir = 1;
+	int8_t tri_dir = 1;
+	int8_t sweep_dir = 2;
+	int ring_x = 0, ring_y = 0;
+	uint8_t ring_angle = 0;
+	int ball_x = 0;
+	uint8_t ball_color = 0;
+	int laser_idx = 0;
+	int trail_vx = 0, trail_vy = 0, trail_vx2 = 0;
+	int trail_x1 = 0, trail_x2 = 0, trail_y = 0;
+	uint8_t spiral_angle = 0;
+	// Death beam state
+	int beam_half = 8;
+	int beam_left = 0, beam_right = 0;
+	SigmaBlast blasts[16] = {};
+};
+
 enum class Phase : uint8_t {
 	ENTERING, PLAYING, DIALOGUE, BONUS, LEAVING, FINISHED, GAME_OVER
 };
@@ -522,6 +572,8 @@ struct Bonus {
 	int point_items = 0;
 	int total = 0;
 	bool released = false;
+	bool is_extra = false;
+	int row_count = ROWS;
 };
 
 enum class Music : uint8_t { NONE, STAGE, BOSS };
@@ -617,6 +669,8 @@ struct World {
 	Midboss4 midboss4;
 	Marisa marisa;
 	Mima mima;
+	MidbossX midbossx;
+	Sigma sigma;
 	bool midboss_active = false;
 	bool boss_active = false;
 	bool boss_cleared = false;
@@ -849,6 +903,35 @@ struct World {
 	void mima_attack_form2_fan();
 	void mima_attack_form2_chaos();
 	void mima_attack_form2_aimed();
+
+	// stage6_midboss.cpp, stage6_sigma.cpp
+	void stage6_midboss_update();
+	void midbossx_add(int x, int y, uint8_t group, uint8_t angle, uint8_t speed);
+	void midbossx_update_tiles();
+	void sigma_start();
+	bool sigma_update();
+	bool sigma_blast_add(int x, int y, int max_radius);
+	void sigma_blasts_trigger();
+	void sigma_blasts_update();
+	void sigma_bg_draw();
+	void sigma_draw(int sprite);
+	void sigma_check_hits();
+	bool sigma_explode();
+	bool sigma_move_triangle();
+	bool sigma_move_sweep();
+	void sigma_attack_rain();
+	void sigma_attack_twin_blasts();
+	void sigma_attack_tri_rings();
+	void sigma_attack_ring_blasts();
+	void sigma_attack_tri_rings16();
+	void sigma_attack_billiard_lasers();
+	void sigma_attack_tri_billiard_fan();
+	void sigma_attack_seeking_blasts();
+	void sigma_attack_tri_targeted_blasts();
+	void sigma_attack_sweep_blasts_spread();
+	void sigma_attack_sweep_ball_spiral();
+	void sigma_attack_sweep_blasts_rings();
+	void sigma_step_phase(int attack_count);
 
 	// dialogue.cpp
 	void dialogue_start(Dialogue::Mode mode);

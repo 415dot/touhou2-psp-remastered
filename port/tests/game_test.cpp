@@ -802,6 +802,126 @@ static void test_shottypes_and_bombs() {
 	}
 }
 
+static void test_extra_stage() {
+	StageData extra = { 5, &map, &enemies, &text };
+	auto w = std::make_unique<World>(extra, Rank::EXTRA, 1, 0, 0);
+	check_equal(w->player.lives, 2, "extra starts with 2 lives");
+	check_equal(w->player.bombs, 1, "extra starts with 1 bomb");
+	check_equal(w->bullet_stack, 0, "extra has no bullet stack");
+	w->bullets_set_stack_multiplier(2);
+	check_equal(w->bullet_stack, 0, "extra bullet stack stays 0");
+	check_equal(STAGE_RULES[5].midboss_progress, 0xC8, "extra midboss progress");
+	check_equal(STAGE_RULES[5].scroll_speed, 1, "extra scroll speed");
+	check_equal(STAGE_RULES[5].scroll_interval, 2, "extra scroll interval");
+
+	// Enemy fire interval is not halved on Extra.
+	enemies.template_count = 1;
+	enemies.templates[0] = {};
+	enemies.templates[0].hp = 100;
+	enemies.templates[0].fire_frames = 20;
+	w->enemies[0] = {};
+	w->enemies[0].slot = Slot::ALIVE;
+	w->enemies[0].kind = 0;
+	w->enemies[0].x = 200;
+	w->enemies[0].y = 100;
+	w->enemies[0].age = 10;
+	w->bullets_clear();
+	w->free_removed();
+	w->enemies_update();
+	int fired = 0;
+	for (const auto &b : w->bullets) {
+		fired += (b.slot == Slot::ALIVE);
+	}
+	check_equal(fired, 0, "extra does not halve enemy fire interval");
+	enemies.template_count = 0;
+
+	// Item points get x8 multiplier on Extra.
+	w->score = 0;
+	w->score_delta = 0;
+	Item pt = { Slot::ALIVE, ItemType::POINT, 100, 100, 0, 0 };
+	w->item_collect(pt, 100);
+	check_equal(int(w->score_delta), 16800, "extra item multiplier x8");
+
+	// Respawning on Extra resets bombs to 1 (3 on last life).
+	w->player.lives = 2;
+	w->player.bombs = 0;
+	w->player.hit = true;
+	w->player.missing = true;
+	w->player.miss_frame = 42;
+	w->player_miss_update();
+	check_equal(w->player.bombs, 1, "extra respawn restores 1 bomb");
+	w->player.lives = 1;
+	w->player.bombs = 0;
+	w->player.miss_frame = 42;
+	w->player_miss_update();
+	check_equal(w->player.bombs, 3, "extra last life respawn gives 3 bombs");
+
+	// Extra midboss spawns tile waves and finishes cleanly after 420 frames.
+	auto wm = std::make_unique<World>(extra, Rank::EXTRA, 1, 0, 0);
+	wm->midboss_active = true;
+	int spawned_tiles = 0;
+	for (int f = 0; f < 425 && wm->midboss_active; f++) {
+		wm->stage6_midboss_update();
+		for (const auto &t : wm->midbossx.tiles) {
+			if (t.state != 0) {
+				spawned_tiles++;
+			}
+		}
+	}
+	check_equal(wm->midboss_active ? 1 : 0, 0, "extra midboss ends after 420f");
+	check_equal((spawned_tiles > 0) ? 1 : 0, 1, "extra midboss spawns tile waves");
+
+	// Evil Eye Sigma blasts, phase transitions, defeat, death beam, and Extra Clear bonus.
+	auto ws = std::make_unique<World>(extra, Rank::EXTRA, 1, 0, 0);
+	ws->boss_active = true;
+	ws->sigma_start();
+	check_equal(ws->hide_tiles ? 1 : 0, 1, "sigma hides tiles");
+	check_equal(int(ws->sprite_bank), int(SpriteBank::SIGMA), "sigma sprite bank");
+
+	// Blast lifecycle: 1 -> 2 -> 3 -> 4 -> 0.
+	check_equal(ws->sigma_blast_add(200, 200, 48) ? 1 : 0, 0, "sigma blast added");
+	int seen_states = 0;
+	for (int f = 0; f < 220; f++) {
+		ws->sigma_blasts_trigger();
+		ws->sigma_blasts_update();
+		seen_states |= (1 << ws->sigma.blasts[0].state);
+		ws->stage_frame++;
+	}
+	check_equal((seen_states & (1 << 1)) != 0, 1, "sigma blast charging");
+	check_equal((seen_states & (1 << 3)) != 0, 1, "sigma blast lethal sphere");
+	check_equal((seen_states & (1 << 4)) != 0, 1, "sigma blast dissipating");
+	check_equal(ws->sigma.blasts[0].state, 0, "sigma blast freed");
+
+	// Phase 9 defeat (+300000 score) and 224-frame death beam.
+	ws->sigma.phase = 9;
+	ws->boss.damage = 1300;
+	ws->score_delta = 0;
+	bool done = ws->sigma_update();
+	check_equal(ws->boss.defeated ? 1 : 0, 1, "sigma defeated at 1300 in phase 9");
+	check_equal(int(ws->score_delta), 300000, "sigma defeat grants +300000");
+	int beam_frames = 0;
+	while (!done && (beam_frames < 260)) {
+		done = ws->sigma_update();
+		beam_frames++;
+	}
+	check_equal(done ? 1 : 0, 1, "sigma death beam finishes");
+	check_equal(ws->slowdown, 1, "sigma restores slowdown");
+
+	// Extra Clear bonus calculation.
+	ws->stage_misses = 2;
+	ws->stage_bombs = 1;
+	ws->sigma.fight_frames = 1234;
+	ws->point_items = 10;
+	ws->bonus_start();
+	check_equal(ws->bonus.is_extra ? 1 : 0, 1, "extra bonus flag set");
+	check_equal(ws->bonus.row_count, 4, "extra bonus has 4 rows");
+	check_equal(ws->bonus.rows[0], 10000, "extra bonus row 0");
+	check_equal(ws->bonus.rows[1], 12000, "extra bonus row 1");
+	check_equal(ws->bonus.rows[2], 16000, "extra bonus row 2");
+	check_equal(ws->bonus.rows[3], 18760, "extra bonus row 3 rounded to 10");
+	check_equal(ws->bonus.total, 567600, "extra bonus total");
+}
+
 int main() {
 	map.length = 20;
 	test_maths();
@@ -825,6 +945,7 @@ int main() {
 	test_stage5_mima_and_bounce();
 	test_skill_calculation();
 	test_shottypes_and_bombs();
+	test_extra_stage();
 	std::printf("game: %s\n", failures ? "FAILED" : "ok");
 	return (failures != 0);
 }

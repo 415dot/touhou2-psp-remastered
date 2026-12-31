@@ -303,12 +303,14 @@ bool StageView::init() {
 	mima_seal = data_file::sheet("mima");
 	mima_1 = data_file::sheet("mima1");
 	mima_2 = data_file::sheet("mima2");
+	sigma_1 = data_file::sheet("sigma1");
+	sigma_2 = data_file::sheet("sigma2");
 	marisa = data_file::sheet("marisa");
 	orbs = data_file::sheet("orbs");
 	return (
 		sprites[0].sheet && sprites[1].sheet && sprites[2].sheet && faces && (faces->count == 256) && small &&
 		(small->count == SMALL_COUNT) && bomb_pictures[0] && bomb_pictures[1] && bomb_pictures[2] &&
-		mima_seal && mima_1 && mima_2 && marisa && orbs && set_stage(0)
+		mima_seal && mima_1 && mima_2 && sigma_1 && sigma_2 && marisa && orbs && set_stage(0)
 	);
 }
 
@@ -362,6 +364,11 @@ void StageView::apply_bank(SpriteBank bank) {
 	case SpriteBank::MIMA_2:
 		sprites[3] = { 128, mima_2 };
 		sprites[4] = {};
+		sprites[5] = {};
+		break;
+	case SpriteBank::SIGMA:
+		sprites[3] = { 128, sigma_1 };
+		sprites[4] = { (128 + sigma_1->count), sigma_2 };
 		sprites[5] = {};
 		break;
 	}
@@ -441,7 +448,7 @@ void StageView::draw_commands(const World &world, float rest) const {
 	static constexpr uint8_t FACES[][2] = {
 		{ 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 0, 1 }, { 1, 1 },
 		{ 3, 1 }, { 0, 2 }, { 1, 2 }, { 2, 1 }, { 4, 1 }, { 2, 2 }, { 2, 3 },
-		{ 3, 2 }, { 4, 2 }, { 0, 3 }, { 1, 3 },
+		{ 3, 2 }, { 4, 2 }, { 0, 3 }, { 1, 3 }, { 3, 3 }, { 4, 3 },
 	};
 
 	const DrawCommand *const end = world.draw.end();

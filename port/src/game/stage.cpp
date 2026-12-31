@@ -34,7 +34,11 @@ World::World(
 	random.fill_ring();
 	sparks_init();
 	score_init();
-	bullet_stack = ((rank >= Rank::HARD) ? 1 : 0);
+	bullet_stack = (((rank == Rank::HARD) || (rank == Rank::LUNATIC)) ? 1 : 0);
+	if (rank == Rank::EXTRA) {
+		player.lives = 2;
+		player.bombs = 1;
+	}
 	midboss_progress = STAGE_RULES[data.number].midboss_progress;
 	player_set_shot_level();
 	background_init();

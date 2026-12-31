@@ -5,7 +5,7 @@
 // High scores and settings, kept in one small file on the Memory Stick.
 namespace save {
 
-constexpr int RANKS = 4;
+constexpr int RANKS = 5; // Easy, Normal, Hard, Lunatic, Extra
 constexpr int SCORES = 5;
 constexpr int VOLUME_MAX = 10;
 
@@ -29,8 +29,13 @@ struct Settings {
 	uint8_t speed_shown = 0;
 	uint8_t rank = 1;
 	uint8_t shottype = 0;
-	uint8_t padding = 0;
+	// Bits 0..2: main 1cc clear for Shot A/B/C; bits 3..5: Extra clear for Shot A/B/C.
+	uint8_t cleared_shots = 0;
 };
+
+inline bool extra_unlocked(const Settings &s) {
+	return ((s.cleared_shots & 0x07) == 0x07);
+}
 
 struct Data {
 	Settings settings;

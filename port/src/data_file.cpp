@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr uint32_t VERSION = 11;
+constexpr uint32_t VERSION = 12;
 constexpr uint32_t ALIGNMENT = 64;
 constexpr uint32_t ENTRIES_MAX = 1024;
 

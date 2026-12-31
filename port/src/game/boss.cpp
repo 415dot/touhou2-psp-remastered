@@ -10,6 +10,7 @@ const StageRules STAGE_RULES[STAGES] = {
 	{ 0x67, 280, 930, { 500, 0 }, 1, 4 }, // midbosses, Five Magic Stones
 	{ 0x3B0, 400, 900, { 0, 0 }, 2, 1 }, // midboss, Marisa
 	{ -1, 0, 600, { 0, 0 }, 1, 1 }, // no midboss, Mima
+	{ 0xC8, 0, 1800, { 0, 0 }, 1, 2 }, // Extra midboss (timed), Evil Eye Sigma
 };
 
 float World::boss_health() const {
@@ -28,6 +29,7 @@ void World::midboss_update() {
 	case 1: stage2_midboss_update(); break;
 	case 2: stage3_midboss_update(); break;
 	case 3: stage4_midboss_update(); break;
+	case 5: stage6_midboss_update(); break;
 	}
 }
 
@@ -38,6 +40,7 @@ void World::boss_start() {
 	case 2: stones_start(); break;
 	case 3: marisa_start(); break;
 	case 4: mima_start(); break;
+	case 5: sigma_start(); break;
 	}
 }
 
@@ -48,6 +51,7 @@ bool World::boss_update() {
 	case 2: return stones_update();
 	case 3: return marisa_update();
 	case 4: return mima_update();
+	case 5: return sigma_update();
 	}
 	return true;
 }
@@ -147,6 +151,30 @@ void World::boss_draw_emblem(int center_x, int center_y) {
 			);
 		}
 		break;
+	case 5: {
+		// An open mechanical eye for Evil Eye Sigma, shifting crimson-gold in Phase 9.
+		const int sway = int((sin256(stage_frame) * 8));
+		if (sigma.phase >= 9) {
+			draw.tint(
+				EFFECT_EYE, center_x, center_y, size, size,
+				rgba(0xB01818, int(225 * strength)), sway
+			);
+			draw.light(
+				EFFECT_EYE, center_x, center_y, size, size,
+				rgba(0xFFD060, int(185 * strength)), sway
+			);
+		} else {
+			draw.tint(
+				EFFECT_EYE, center_x, center_y, size, size,
+				rgba(0x881028, int(215 * strength)), sway
+			);
+			draw.light(
+				EFFECT_EYE, center_x, center_y, size, size,
+				rgba(0xFF7090, int(180 * strength)), sway
+			);
+		}
+		break;
+	}
 	}
 }
 

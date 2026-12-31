@@ -9,7 +9,7 @@
 // The title screen with its pages.
 class Title {
 public:
-	enum class Action { NONE, MOVED, CHANGED, STARTED, QUIT };
+	enum class Action { NONE, MOVED, CHANGED, STARTED, STARTED_EXTRA, QUIT };
 
 	explicit Title(save::Data &saved) : saved(saved) {}
 
@@ -35,5 +35,6 @@ private:
 	int selection = 0;
 	int rank = 0; // of the score page
 	int new_place = -1;
+	bool extra_selected = false;
 	unsigned int frame = 0;
 };
