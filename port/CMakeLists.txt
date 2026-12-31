@@ -7,9 +7,9 @@ set(CMAKE_CXX_EXTENSIONS ON)
 
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS src/game/*.cpp)
 add_executable(th02_psp 
-	src/assets.cpp src/audio.cpp src/clip.cpp src/data_file.cpp src/gu_text.cpp src/hud.cpp
-	src/input.cpp src/main.cpp src/mixer.cpp src/paint.cpp src/save.cpp src/stage_view.cpp
-	src/title.cpp ${GAME_SOURCES}
+	src/assets.cpp src/audio.cpp src/clip.cpp src/data_file.cpp src/ending.cpp src/gu_text.cpp
+	src/hud.cpp src/input.cpp src/main.cpp src/mixer.cpp src/paint.cpp src/save.cpp
+	src/stage_view.cpp src/title.cpp ${GAME_SOURCES}
 )
 target_compile_options(th02_psp PRIVATE -Wall -Wextra -Wdouble-promotion -O2 -fno-exceptions -fno-rtti)
 set(SCRIPTED_INPUT 0 CACHE STRING "Test builds that play by themselves: 1 or 2")

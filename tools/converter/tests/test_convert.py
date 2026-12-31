@@ -218,6 +218,20 @@ class StageTest(unittest.TestCase):
             stages.read_dialogue(line * 2 + b"\x1a"), [b"Hello".ljust(38)] * 2
         )
 
+    def test_ending_pack_and_ellipsis(self):
+        self.assertEqual(pack.plain_text("・・・Hey!".encode("cp932")), "...Hey!")
+        self.assertEqual(len(pack.palette_entry([(0, 0, 0)] * 16)), 64)
+        entry = pack.end_text_entry(
+            ["a"] * pack.END_BAD_LINES,
+            ["b"] * pack.END_GOOD_LINES,
+            ["c"] * pack.END_VERDICT_LINES,
+        )
+        self.assertEqual(
+            len(entry),
+            (pack.END_BAD_LINES + pack.END_GOOD_LINES + pack.END_VERDICT_LINES)
+            * pack.END_LINE_SIZE,
+        )
+
 
 class CpuTest(unittest.TestCase):
     def run_code(self, code):

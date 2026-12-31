@@ -29,7 +29,7 @@ static Status load_bytes(const std::vector<uint8_t> &bytes) {
 int main() {
 	const uint32_t size = sizeof(data_file::Picture);
 	std::vector<uint8_t> good(64 + size);
-	const uint32_t header[] = { 9, 1 };
+	const uint32_t header[] = { 10, 1 };
 	const uint32_t entry[] = { 64, size };
 	std::memcpy(&good[0], "TH02PACK", 8);
 	std::memcpy(&good[8], header, 8);
@@ -54,7 +54,7 @@ int main() {
 	bad[0] = 'X';
 	check(load_bytes(bad) == Status::DAMAGED, "wrong magic");
 	bad = good;
-	bad[8] = 10;
+	bad[8] = 11;
 	check(load_bytes(bad) == Status::DAMAGED, "wrong version");
 	bad = good;
 	bad[15] = 0xFF;
@@ -66,7 +66,7 @@ int main() {
 
 	// Songs of a stage are only read when they are asked for.
 	std::vector<uint8_t> two(64 * 5);
-	const uint32_t header_2[] = { 9, 2 };
+	const uint32_t header_2[] = { 10, 2 };
 	const uint32_t song_0[] = { 128, 64 };
 	const uint32_t song_1[] = { 192, 128 };
 	std::memcpy(&two[0], "TH02PACK", 8);

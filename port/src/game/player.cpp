@@ -239,6 +239,7 @@ void World::player_miss_update() {
 		p.hit_frames = 0;
 		p.missing = true;
 		stage_misses++;
+		total_misses++;
 		score_commit();
 		burst(16);
 	}

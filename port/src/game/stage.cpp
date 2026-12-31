@@ -51,8 +51,59 @@ World::World(const StageData &data, uint32_t seed, const World &before)
 	performance = before.performance;
 	item_drops = before.item_drops;
 	item_big_power_override = before.item_big_power_override;
+	total_misses = before.total_misses;
+	total_bombs = before.total_bombs;
+	item_skill = before.item_skill;
+	collect_skill = before.collect_skill;
+	item_drop_cycle = before.item_drop_cycle;
+	shottype = before.shottype;
 	hide_tiles = false;
 	sprite_bank = SpriteBank::STAGE;
+}
+
+int World::calculate_skill() const {
+	int skill = ((int(rank) * 20) + (10 - (continues_used * 3)));
+	const int miss_and_bombs = (50 - (total_misses * 3) - total_bombs);
+	if (miss_and_bombs > 0) {
+		skill += miss_and_bombs;
+	}
+	const int items = ((item_skill > 25) ? 25 : ((item_skill < 0) ? 0 : item_skill));
+	skill += items;
+	return ((skill > 100) ? 100 : ((skill < 0) ? 0 : skill));
+}
+
+int World::verdict_title_index(int skill) {
+	if (skill == 100) {
+		return 0;
+	}
+	if (skill >= 90) {
+		return 1;
+	}
+	if (skill >= 80) {
+		return 2;
+	}
+	if (skill >= 70) {
+		return ((skill == 77) ? 3 : 4);
+	}
+	if (skill >= 60) {
+		return 5;
+	}
+	if (skill >= 50) {
+		return 6;
+	}
+	if (skill >= 40) {
+		return 7;
+	}
+	if (skill >= 30) {
+		return 8;
+	}
+	if (skill >= 20) {
+		return 9;
+	}
+	if (skill >= 10) {
+		return 10;
+	}
+	return 11;
 }
 
 void World::background_init() {

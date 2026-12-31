@@ -93,14 +93,24 @@ void World::item_collect(Item &item, int top) {
 			player.power++;
 			player_set_shot_level();
 			player.power_overflow = 0;
-		} else if (player.power_overflow < OVERFLOW_MAX) {
-			player.power_overflow++;
+		} else {
+			if (player.power_overflow < OVERFLOW_MAX) {
+				player.power_overflow++;
+			}
+			collect_skill++;
 		}
+		collect_skill++;
 		points = OVERFLOW_POINTS[player.power_overflow];
 		break;
 	case ItemType::POINT:
 		point_items++;
-		points = ((top <= (PLAYFIELD_TOP + 48)) ? 5120 : (2800 - (top * 7)));
+		if (top <= (PLAYFIELD_TOP + 48)) {
+			collect_skill += 8;
+			points = 5120;
+		} else {
+			points = (2800 - (top * 7));
+			collect_skill += ((points >= 2000) ? 4 : ((points >= 1000) ? 2 : 1));
+		}
 		break;
 	case ItemType::BOMB:
 		if (player.bombs < Player::BOMBS_MAX) {
@@ -108,6 +118,7 @@ void World::item_collect(Item &item, int top) {
 			points = 1000;
 		} else {
 			points = 6553;
+			collect_skill += 16;
 		}
 		break;
 	case ItemType::BIG_POWER:
@@ -140,6 +151,10 @@ void World::item_collect(Item &item, int top) {
 	);
 	item.slot = Slot::REMOVED;
 	sounds.play(SOUND_ITEM);
+	if (collect_skill >= 32) {
+		item_skill++;
+		collect_skill -= 32;
+	}
 	effects.item_taken((item.left + 8), (top + 8), GLOWS[int(item.type)]);
 }
 
@@ -162,6 +177,10 @@ void World::items_update() {
 			item.top = to_subpixels(top);
 		} else if (top >= PLAYFIELD_BOTTOM) {
 			item.slot = Slot::REMOVED;
+			item_drop_cycle++;
+			if ((item_drop_cycle & 0x0F) == 0) {
+				item_skill--;
+			}
 			continue;
 		}
 		if (

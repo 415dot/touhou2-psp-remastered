@@ -98,7 +98,21 @@ def convert(source, output, previews=None):
             "orbs": pack.sheet_entry(images.read_bfnt(files["stage3_b.btt"])),
             "mima1": pack.sheet_entry(images.read_bfnt(files["mima1.bft"])),
             "mima2": pack.sheet_entry(images.read_bfnt(files["mima2.bft"])),
+            "endft": pack.sheet_entry(images.read_bfnt(files["endft.bft"])),
+            "end.text": pack.end_text_entry(
+                *[
+                    [pack.plain_text(line).strip() for line in files[name].splitlines()]
+                    for name in ("end1.txt", "end2.txt", "end3.txt")
+                ]
+            ),
         }
+        for i in range(1, 10):
+            pic = images.read_pi(files[f"ed0{i}.pi"])
+            entries[f"ed0{i}"] = pack.picture_entry(pic, pic.palette)
+        for name in (
+            "ed03a", "ed06b", "ed06c", "ed07a", "ed07b", "ed08a", "ed08b", "ed08c",
+        ):
+            entries[name] = pack.palette_entry(images.read_rgb(files[f"{name}.rgb"]))
         for number in range(sound.STAGES):
             entries.update(stage_entries(
                 number, files, stage_titles[number],

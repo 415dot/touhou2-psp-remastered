@@ -49,6 +49,8 @@ bool load_songs(int stage);
 // These return nullptr if the loaded file has no such entry.
 const Picture *picture(const char *name);
 const Sheet *sheet(const char *name);
+const uint32_t *palette(const char *name);
+const EndingText *ending_text();
 const clip::Clip *clip(const char *name);
 
 // Fills in everything about a stage, counted from 0. Returns false if any of it

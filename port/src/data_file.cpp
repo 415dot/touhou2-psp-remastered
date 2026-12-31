@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr uint32_t VERSION = 9;
+constexpr uint32_t VERSION = 10;
 constexpr uint32_t ALIGNMENT = 64;
 constexpr uint32_t ENTRIES_MAX = 1024;
 
@@ -188,15 +188,18 @@ bool valid_enemies(const StageEnemies &enemies) {
 	return true;
 }
 
-bool valid_text(const StageText &text) {
-	// All lines are equally long, and each must end within its own 40 bytes.
-	constexpr int LINE_SIZE = sizeof(text.title);
-	for (size_t end = LINE_SIZE; end <= sizeof(text); end += LINE_SIZE) {
-		if (reinterpret_cast<const char *>(&text)[end - 1] != 0) {
+bool valid_lines(const void *data, size_t total, size_t line_size) {
+	for (size_t end = line_size; end <= total; end += line_size) {
+		if (reinterpret_cast<const char *>(data)[end - 1] != 0) {
 			return false;
 		}
 	}
 	return true;
+}
+
+bool valid_text(const StageText &text) {
+	// All lines are equally long, and each must end within its own 40 bytes.
+	return valid_lines(&text, sizeof(text), sizeof(text.title));
 }
 
 }
@@ -282,6 +285,22 @@ const data_file::Sheet *data_file::sheet(const char *name) {
 	);
 	const uint32_t bytes = (rows * sheet->cell_h * (SHEET_W / 2));
 	return ((e->size == (sizeof(Sheet) + bytes)) ? sheet : nullptr);
+}
+
+const uint32_t *data_file::palette(const char *name) {
+	const Entry *e = find(name);
+	return ((e && (e->size == (16 * sizeof(uint32_t))))
+		? reinterpret_cast<const uint32_t *>(bytes(*e))
+		: nullptr
+	);
+}
+
+const EndingText *data_file::ending_text() {
+	const EndingText *text = find_exact<EndingText>("end.text");
+	return ((text && valid_lines(text, sizeof(*text), EndingText::LINE_SIZE))
+		? text
+		: nullptr
+	);
 }
 
 const clip::Clip *data_file::clip(const char *name) {

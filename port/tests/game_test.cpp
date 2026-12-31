@@ -628,6 +628,75 @@ static void test_stage5_mima_and_bounce() {
 	check_equal(int(mima->score), 100000, "form 2 awards 100000");
 }
 
+static void test_skill_calculation() {
+	auto world = playing(Rank::NORMAL);
+	check_equal(world->calculate_skill(), 80, "normal perfect without items");
+
+	world->rank = Rank::LUNATIC;
+	world->item_skill = 30;
+	check_equal(world->calculate_skill(), 100, "skill clamps at 100");
+
+	world->rank = Rank::EASY;
+	world->continues_used = 2;
+	world->total_misses = 3;
+	world->total_bombs = 4;
+	world->item_skill = -5; // clamps to 0
+	check_equal(world->calculate_skill(), (0 + 4 + 37 + 0), "easy with penalties");
+
+	world->continues_used = 5;
+	world->total_misses = 20;
+	world->total_bombs = 20;
+	world->item_skill = 0;
+	check_equal(world->calculate_skill(), 0, "skill clamps at 0");
+
+	// Item skill accumulation: 32 collect_skill -> +1 item_skill.
+	world = playing(Rank::NORMAL);
+	for (int i = 0; i < 4; i++) {
+		world->items[0] = { Slot::ALIVE, ItemType::POINT, 100, 0, 0, 0 };
+		world->item_collect(world->items[0], (PLAYFIELD_TOP + 16));
+	}
+	check_equal(world->item_skill, 1, "four high point items add 1 item_skill");
+
+	// Dropping 16 items subtracts 1 item_skill.
+	for (int i = 0; i < 16; i++) {
+		world->items[0] = {
+			Slot::ALIVE, ItemType::POWER, 100, int16_t(PLAYFIELD_BOTTOM * 16), 0, 16
+		};
+		world->items_update();
+	}
+	check_equal(world->item_skill, 0, "16 dropped items subtract 1 item_skill");
+
+	// Carry-over between stages.
+	world->total_misses = 2;
+	world->total_bombs = 3;
+	world->item_skill = 7;
+	world->collect_skill = 12;
+	world->item_drop_cycle = 5;
+	world->shottype = 2;
+	const StageData next_stage = { 1, &map, &enemies, &text };
+	auto next = std::make_unique<World>(next_stage, 2, *world);
+	check_equal(next->total_misses, 2, "carries total_misses");
+	check_equal(next->total_bombs, 3, "carries total_bombs");
+	check_equal(next->item_skill, 7, "carries item_skill");
+	check_equal(next->collect_skill, 12, "carries collect_skill");
+	check_equal(next->item_drop_cycle, 5, "carries item_drop_cycle");
+	check_equal(next->shottype, 2, "carries shottype");
+
+	// Verdict title index thresholds including special 77 ("Vanilla Harmony!").
+	check_equal(World::verdict_title_index(100), 0, "verdict 100");
+	check_equal(World::verdict_title_index(90), 1, "verdict 90");
+	check_equal(World::verdict_title_index(80), 2, "verdict 80");
+	check_equal(World::verdict_title_index(77), 3, "verdict 77");
+	check_equal(World::verdict_title_index(76), 4, "verdict 76");
+	check_equal(World::verdict_title_index(60), 5, "verdict 60");
+	check_equal(World::verdict_title_index(50), 6, "verdict 50");
+	check_equal(World::verdict_title_index(40), 7, "verdict 40");
+	check_equal(World::verdict_title_index(30), 8, "verdict 30");
+	check_equal(World::verdict_title_index(20), 9, "verdict 20");
+	check_equal(World::verdict_title_index(10), 10, "verdict 10");
+	check_equal(World::verdict_title_index(9), 11, "verdict 9");
+}
+
 int main() {
 	map.length = 20;
 	test_maths();
@@ -649,6 +718,7 @@ int main() {
 	test_stage3_sky();
 	test_stage4_scroll_and_dialogue();
 	test_stage5_mima_and_bounce();
+	test_skill_calculation();
 	std::printf("game: %s\n", failures ? "FAILED" : "ok");
 	return (failures != 0);
 }

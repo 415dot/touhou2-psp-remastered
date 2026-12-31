@@ -10,7 +10,7 @@ void draw_panel(const World &world);
 void draw_messages(const World &world);
 void draw_pause(int selection);
 void draw_game_over(const World &world, bool asking, int selection);
-void draw_end(const World &world, bool best);
+void draw_ending_pause(int selection);
 void draw_speed(float fps, float work_ms);
 
 constexpr int PAUSE_ITEMS = 3;

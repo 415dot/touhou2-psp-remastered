@@ -103,3 +103,39 @@ Notes for the post-port review of each build.
 - **Original comparison:** Stage 5 was translated from ReC98 assembly without a side-by-side PC-98 emulator capture.
 - **Visual note:** the large central sphere in Mima's vortex uses the 32×32 `EFFECT_DISC` scaled up to 300×300, giving it a soft glowing edge rather than the PC-98's hard circle edge.
 - **Instrument balance:** `stage4.m` and `mima.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.
+
+## Build 16: Endings, Staff Roll, and Final Verdict
+
+### Implementation notes
+- **Converter (`TH02.DAT` v10):**
+  - Mapped katakana middle dots (`\u30fb`, `\uff65`) to `.` in `pack.plain_text()` so Japanese ellipses in `end1.txt`–`end3.txt` render as `...`.
+  - Added `ed01`–`ed09` full-screen pictures, `endft` (`endft.bft`, 60× 16×32), alternate `.rgb` palettes (`ed03a`, `ed06b`, `ed06c`, `ed07a`, `ed07b`, `ed08a`, `ed08b`, `ed08c`), `end.text` (`51 + 94 + 12` lines of 48 bytes), and on-demand songs `song8.end1` (`end1.m`) and `song9.staff` (`ending.m`).
+- **Skill calculation (`World::calculate_skill()`, `verdict_title_index()`):**
+  - Tracks run-wide `total_misses`, `total_bombs`, `item_skill`, `collect_skill`, `item_drop_cycle`, and `shottype` across stages.
+  - Matches `b5_.cpp` and `end.cpp` thresholds including `77 -> "...Vanilla Harmony!"`.
+- **Ending, Staff Roll & Verdict (`ending.hpp`, `ending.cpp`):**
+  - Added `paint::picture_quarter()` (with vertical slicing for the `ed01` q2->q3 scroll-up to Marisa and alternate palette support), `paint::line()`, and `paint::endft()`.
+  - Supports both Good (`continues_used == 0`, `end2.txt`) and Bad (`continues_used > 0`, `end1.txt`) endings across all three shot types (`0..2`), with color coding (`WHITE` Reimu, `YELLOW` Marisa, `GREEN` Genjii) and 4× fast-forward when holding Circle or Cross.
+  - Staff Roll slides the final quarter left, animates `endft.bft` + `"ver 1.00"`, plays all 11 slides (`ed06`–`ed08` with `.rgb` palettes) with rotating-rectangle transitions clipped strictly to the left half (fixing the original's black holes in the credits text), and displays English credits.
+  - Verdict screen shows `ed09.pi`, fades rows in one by one, shows final score, continues, difficulty, starting lives/bombs, skill, and `end3.txt` title, and returns cleanly to High Scores on Circle/Start.
+  - Removed the temporary `"To be continued"` screen from `hud.cpp`/`main.cpp` and added `hud::draw_ending_pause()` (Start pauses audio & ending; Resume/Skip to title).
+- **Bug fixes found during PPSSPP verification:**
+  - `ending.cpp`: adjusted `ENDFT_END_Y` (`236 -> 224`) and Verdict `Circle Next` hint (`y = 252 -> 236`) so neither overlaps the bottom-right speed readout (`y = 259`).
+  - `main.cpp`: moved `ending.update()` out of the `56.423 Hz` `frames_due` loop so button presses on Verdict are never dropped on 0-step refreshes (6% of frames at 59.94 Hz).
+
+### Memory
+- `TH02.DAT` v10 resident base: **6,293,120 bytes (~6.00 MB)**
+- `song8.end1`: **3,389,104 bytes (~3.23 MB)**
+- `song9.staff`: **7,322,056 bytes (~6.98 MB)**
+- Both ending songs fit comfortably inside Stage 3's 9.70 MB peak song buffer.
+
+### Tested
+- Converter unit tests: 32/32 passed (including middle-dot ellipsis mapping, `palette_entry`, and `end_text_entry`).
+- `port/build.sh`: 0 warnings, all PC tests passed (`frame_pacer`, `button_gate`, `data_file`, `game` including skill calculation, item skill accumulation/decay, carry-over, and all 12 verdict thresholds, `save`, `mixer`, and 60/60 `play_test` runs).
+- PPSSPP scripted run (Stages 1–5 -> Good Ending A -> Staff Roll -> Verdict): visually verified `ed03`, `ed03a` grayscale, `ed04`, `ed05` chocolate parfait, Staff Roll rotating frames + `ed06`–`ed08` + `endft.bft` (`ver 1.00`) + all 4 English credit groups, and Verdict (`ed09.pi`, stats, skill `75` / `...Happy Gamer!`, `Circle Next` clear of speed readout). Frame rate stayed at 59.9 fps with 0.1–0.8 ms work time during the ending.
+
+### Not tested / guesses
+- **Real PSP hardware:** Build 16 has only run in PPSSPP; PSP-1000 memory headroom (6.00 MB base + 9.70 MB peak song buffer) is unverified on hardware.
+- **Bad Ending & Shot B/C endings:** implemented and verified structurally, but not visually captured in PPSSPP yet (scripted run always finishes with 0 continues and shot type A; shot types B and C arrive in Build 17).
+- **Verdict -> High Scores exit after final fix:** the `frames_due` button-drop fix in `main.cpp` was rebuilt cleanly with `build.sh` without rerunning the 7.5-minute PPSSPP capture; it will be exercised again in Build 17/18.
+- **Instrument balance:** `end1.m` and `ending.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.

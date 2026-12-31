@@ -50,7 +50,7 @@ from . import ConvertError
 from .images import MAP_SECTIONS, Picture, sheet
 
 MAGIC = b"TH02PACK"
-VERSION = 9
+VERSION = 10
 ALIGNMENT = 64
 SCREEN_W, SCREEN_H = 640, 400
 PIECE_W = 352
@@ -59,6 +59,8 @@ STAGE_LENGTH_MAX = 320
 TEMPLATES_MAX, SCRIPT_MAX, WAVES_MAX = 48, 64, 320
 LINE_SIZE = 40
 DIALOGUE_BOXES = 64
+END_BAD_LINES, END_GOOD_LINES, END_VERDICT_LINES = 51, 94, 12
+END_LINE_SIZE = 48
 
 
 def swizzle(data, stride):
@@ -162,9 +164,27 @@ def enemies_entry(layout):
 def plain_text(data):
     """The PSP program only has a plain ASCII font."""
     text = unicodedata.normalize("NFKC", data.decode("cp932", "replace"))
-    text = text.replace("~", "-").replace("\u301c", "-")
+    text = text.replace("~", "-").replace("\u301c", "-").replace("\u30fb", ".")
+    text = text.replace("\uff65", ".")
     text = text.translate({0x2018: "'", 0x2019: "'", 0x201C: '"', 0x201D: '"'})
     return "".join(c if " " <= c <= "~" else "?" for c in text).rstrip()
+
+
+def palette_entry(palette):
+    return palette_words(palette)
+
+
+def end_text_entry(bad, good, verdict):
+    if (
+        len(bad) != END_BAD_LINES
+        or len(good) != END_GOOD_LINES
+        or len(verdict) != END_VERDICT_LINES
+    ):
+        raise ConvertError("An ending text file has an unexpected line count.")
+    return b"".join(
+        line.encode("ascii")[:END_LINE_SIZE - 1].ljust(END_LINE_SIZE, b"\0")
+        for line in (*bad, *good, *verdict)
+    )
 
 
 def text_entry(title, music_titles, dialogue):

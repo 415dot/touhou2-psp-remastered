@@ -64,4 +64,17 @@ void panel_logo(int x, int y);
 // One of the game's full-screen pictures, at [scale] times its size.
 void picture(const data_file::Picture &picture, float x, float y, float scale);
 
+// One 320x200 quarter of a 640x400 picture, optionally sliced vertically and
+// using an alternate 16-colour palette.
+void picture_quarter(
+	const data_file::Picture &picture, int quarter, float x, float y, float scale,
+	const uint32_t *palette = nullptr, int src_y = 0, int src_h = 200
+);
+
+// Single 1-pixel line segment in screen coordinates.
+void line(float x0, float y0, float x1, float y1, uint32_t color);
+
+// One animation cel (0..10) of the game's ending title graphic (80x32 source).
+void endft(int cel, int x, int y, float scale = 0.75f);
+
 }

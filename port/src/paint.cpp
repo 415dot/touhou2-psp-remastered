@@ -373,3 +373,89 @@ void paint::picture(
 	}
 	sceGuDisable(GU_TEXTURE_2D);
 }
+
+void paint::picture_quarter(
+	const data_file::Picture &picture, int quarter, float x, float y, float scale,
+	const uint32_t *palette, int src_y, int src_h
+) {
+	struct PictureVertex { float u, v; float x, y, z; };
+	constexpr float HALF_W = 320;
+	constexpr float HALF_H = 200;
+	const int piece = (quarter & 1);
+	const float u0 = (piece ? (data_file::PIECE_W - HALF_W) : 0);
+	const float v0 = (((quarter & 2) ? HALF_H : 0) + float(src_y));
+	const float h = float(src_h);
+	auto *v = vertices<PictureVertex>(2);
+	v[0] = { u0, v0, x, y, 0 };
+	v[1] = { (u0 + HALF_W), (v0 + h), (x + (HALF_W * scale)), (y + (h * scale)), 0 };
+	sceGuEnable(GU_TEXTURE_2D);
+	sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
+	sceGuClutLoad((16 / 8), (palette ? palette : picture.palette));
+	sceGuTexMode(GU_PSM_T4, 0, 0, GU_TRUE);
+	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGB);
+	sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+	sceGuTexImage(0, 512, 512, data_file::PIECE_W, picture.pieces[piece]);
+	sceGuDrawArray(
+		GU_SPRITES,
+		(GU_TEXTURE_32BITF | GU_VERTEX_32BITF | GU_TRANSFORM_2D), 2, nullptr, v
+	);
+	sceGuDisable(GU_TEXTURE_2D);
+}
+
+void paint::line(float x0, float y0, float x1, float y1, uint32_t color) {
+	struct LineVertex { unsigned int color; float x, y, z; };
+	auto *v = vertices<LineVertex>(2);
+	v[0] = { color, x0, y0, 0 };
+	v[1] = { color, x1, y1, 0 };
+	sceGuEnable(GU_BLEND);
+	sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+	sceGuDrawArray(
+		GU_LINES, (GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D), 2,
+		nullptr, v
+	);
+	sceGuDisable(GU_BLEND);
+}
+
+void paint::endft(int cel, int x, int y, float scale) {
+	static unsigned int __attribute__((aligned(64))) colors[16];
+	const auto *sheet = data_file::sheet("endft");
+	if (!sheet || (cel < 0) || (((cel * 5) + 4) >= sheet->count)) {
+		return;
+	}
+	if (!colors[1]) {
+		colors[0] = 0;
+		for (int i = 1; i < 16; i++) {
+			colors[i] = 0xFFFFFFFF;
+		}
+		sceKernelDcacheWritebackRange(colors, sizeof(colors));
+	}
+	struct CelVertex { float u, v; unsigned int color; float x, y, z; };
+	auto *v = vertices<CelVertex>(5 * 2);
+	for (int i = 0; i < 5; i++) {
+		const int cell = ((cel * 5) + i);
+		const float u = float((cell % sheet->columns) * sheet->cell_w);
+		const float t = float((cell / sheet->columns) * sheet->cell_h);
+		const float cw = (sheet->cell_w * scale);
+		const float ch = (sheet->cell_h * scale);
+		const float left = (x + (i * cw));
+		v[(i * 2) + 0] = { u, t, 0xFFFFFFFF, left, float(y), 0 };
+		v[(i * 2) + 1] = {
+			(u + sheet->cell_w), (t + sheet->cell_h), 0xFFFFFFFF, (left + cw),
+			(float(y) + ch), 0
+		};
+	}
+	blend_on();
+	sceGuEnable(GU_TEXTURE_2D);
+	sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
+	sceGuClutLoad(2, colors);
+	sceGuTexMode(GU_PSM_T4, 0, 0, GU_TRUE);
+	sceGuTexImage(0, 256, 256, data_file::SHEET_W, sheet->pixels());
+	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+	sceGuTexFilter(GU_LINEAR, GU_LINEAR);
+	sceGuDrawArray(
+		GU_SPRITES,
+		(GU_TEXTURE_32BITF | GU_COLOR_8888 | GU_VERTEX_32BITF | GU_TRANSFORM_2D),
+		(5 * 2), nullptr, v
+	);
+	blend_off();
+}

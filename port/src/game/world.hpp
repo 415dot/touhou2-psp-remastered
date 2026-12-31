@@ -627,6 +627,12 @@ struct World {
 	int point_items = 0;
 	int stage_misses = 0;
 	int stage_bombs = 0;
+	int total_misses = 0;
+	int total_bombs = 0;
+	int item_skill = 0;
+	int collect_skill = 0;
+	uint8_t item_drop_cycle = 0;
+	int shottype = 0; // 0 = A, 1 = B, 2 = C
 
 	// stage.cpp
 	void background_init();
@@ -637,6 +643,8 @@ struct World {
 	void finish_frame();
 	void free_removed();
 	int performance_max() const { return ((rank == Rank::EASY) ? 4 : 16); }
+	int calculate_skill() const;
+	static int verdict_title_index(int skill);
 
 	// player.cpp
 	void player_control(uint8_t keys);

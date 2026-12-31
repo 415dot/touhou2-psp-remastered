@@ -17,6 +17,8 @@ SONGS = {
     "song2.stage": "stage2.m", "song2.boss": "boss2.m",
     "song3.stage": "stage3.m", "song3.boss": "boss3.m",
     "song4.stage": "stage4.m", "song4.boss": "mima.m",
+    "song8.end1": "end1.m",
+    "song9.staff": "ending.m",
 }
 STAGES = 5
 EFFECTS = "huuma.efc"

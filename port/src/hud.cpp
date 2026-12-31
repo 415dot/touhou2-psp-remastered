@@ -232,25 +232,21 @@ void hud::draw_game_over(const World &world, bool asking, int selection) {
 	paint::outlined(FONT_SMALL, VIEW_CENTER, 166, paint::DIM, credits, Align::CENTER);
 }
 
-void hud::draw_end(const World &world, bool best) {
-	veil();
-	paint::outlined(
-		FONT_LARGE, VIEW_CENTER, 82, paint::YELLOW, "To be continued", Align::CENTER
-	);
-	paint::outlined(
-		FONT_SMALL, VIEW_CENTER, 124, paint::WHITE, "Later stages are not ported yet.",
-		Align::CENTER
-	);
-	char line[40];
-	std::snprintf(
-		line, sizeof(line), "%s%ld", (best ? "New best score: " : "Score: "),
-		shown_score(world.score, world.continues_used)
-	);
-	paint::outlined(
-		FONT_SMALL, VIEW_CENTER, 146, (best ? paint::YELLOW : paint::WHITE), line,
-		Align::CENTER
-	);
-	paint::hints(VIEW_CENTER, 180, NEXT, 1, Align::CENTER);
+void hud::draw_ending_pause(int selection) {
+	static constexpr const char *ITEMS[2] = { "Resume", "Skip to title" };
+	constexpr int CENTER = (layout::SCREEN_W / 2);
+	paint::rect(0, 0, layout::SCREEN_W, layout::SCREEN_H, paint::VEIL);
+	paint::outlined(FONT_LARGE, CENTER, 62, paint::YELLOW, "Pause", Align::CENTER);
+	for (int i = 0; i < 2; i++) {
+		paint::outlined(
+			FONT_MEDIUM, CENTER, (112 + (i * 26)),
+			((i == selection) ? paint::WHITE : paint::FADED), ITEMS[i], Align::CENTER
+		);
+	}
+	static constexpr paint::Hint MENU[] = {
+		{ paint::Button::CIRCLE, "Choose" }, { paint::Button::CROSS, "Resume" }
+	};
+	paint::hints(CENTER, 200, MENU, 2, Align::CENTER);
 }
 
 void hud::draw_speed(float fps, float work_ms) {

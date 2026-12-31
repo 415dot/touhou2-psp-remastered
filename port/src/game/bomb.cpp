@@ -20,6 +20,7 @@ void World::bomb_start() {
 	player.bombs--;
 	player.invincible_through_bomb = true;
 	stage_bombs++;
+	total_bombs++;
 	bomb.active = true;
 	bomb.opening = true;
 	bomb.frame = 0;

@@ -73,3 +73,15 @@ struct StageData {
 	const StageEnemies *enemies;
 	const StageText *text;
 };
+
+struct EndingText {
+	static constexpr int BAD_LINES = 51;
+	static constexpr int GOOD_LINES = 94;
+	static constexpr int VERDICT_LINES = 12;
+	static constexpr int LINE_SIZE = 48;
+
+	char bad[BAD_LINES][LINE_SIZE];
+	char good[GOOD_LINES][LINE_SIZE];
+	char verdict[VERDICT_LINES][LINE_SIZE];
+};
+static_assert(sizeof(EndingText) == ((51 + 94 + 12) * 48));
