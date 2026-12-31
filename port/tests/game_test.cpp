@@ -259,6 +259,53 @@ static void test_bullet_motions() {
 	}
 	check_equal(turns, 3, "times that it bounces");
 	check_equal((world->bullets[0].slot == Slot::ALIVE), false, "leaves at last");
+
+	// Decelerate then turn aimed: halves every 8th stage frame, then re-aims.
+	world = playing();
+	world->bullet_turns_max = 1;
+	world->bullets_add(200, 100, 0x40, MOTION_DECELERATE_TURN, 32, SPRITE_BULLET_GREEN);
+	check_equal(world->bullets[0].vy, 32, "decelerate starts moving down");
+	world->stage_frame = 8;
+	world->bullets_update();
+	check_equal(world->bullets[0].vy, 16, "decelerate halves on frame 8");
+	for (int i = 0; i < 6; i++) {
+		world->bullets_update();
+	}
+	check_equal(world->bullets[0].motion, 0, "decelerate clears motion after turning");
+
+	// Gravity: accelerates down and ignores rank/performance speed tuning.
+	world = playing(Rank::EASY);
+	world->performance = 12;
+	world->bullets_add(200, 100, 0x00, MOTION_GRAVITY, 32, SPRITE_BULLET_GREEN);
+	check_equal(world->bullets[0].vx, 32, "gravity ignores speed tuning");
+	world->bullets_update();
+	check_equal(world->bullets[0].vy, 1, "gravity adds downward velocity");
+
+	// Stack multiplier controls extra layers on Hard and Lunatic.
+	world = playing(Rank::HARD);
+	world->bullets_set_stack_multiplier(0);
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 40);
+	check_equal(count_bullets(*world), 1, "stack 0 disables extra Hard layer");
+	world->bullets_set_stack_multiplier(1);
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 40);
+	check_equal(count_bullets(*world), 3, "stack 1 re-enables extra Hard layer");
+}
+
+static void test_stage3_sky() {
+	const StageData stage3 = { 2, &map, &enemies, &text };
+	auto world = std::make_unique<World>(stage3, Rank::NORMAL, 1, 0);
+	world->phase = Phase::PLAYING;
+	for (int i = 0; i < 0xA8; i++) {
+		world->stage3_sky_update();
+	}
+	check_equal(world->sound_started, SoundEffects::NONE, "sky sound queued");
+	world->stage3_sky_update();
+	check_equal(world->slowdown, 3, "sky flash slows down");
+	for (int i = 0; i < 0x20; i++) {
+		world->stage3_sky_update();
+	}
+	check_equal(world->slowdown, 1, "sky restores normal speed");
+	check_equal(world->palette.tone, Palette::TONE_NORMAL, "sky restores tone");
 }
 
 static void test_next_stage() {
@@ -438,6 +485,7 @@ int main() {
 	test_items_and_score();
 	test_enemies();
 	test_sounds();
+	test_stage3_sky();
 	std::printf("game: %s\n", failures ? "FAILED" : "ok");
 	return (failures != 0);
 }

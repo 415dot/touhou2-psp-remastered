@@ -31,6 +31,7 @@ World::World(const StageData &data, Rank rank, uint32_t seed, int32_t hiscore)
 	random.fill_ring();
 	sparks_init();
 	score_init();
+	bullet_stack = ((rank >= Rank::HARD) ? 1 : 0);
 	player_set_shot_level();
 	background_init();
 }

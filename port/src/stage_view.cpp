@@ -312,21 +312,23 @@ bool StageView::set_stage(int number) {
 		return data_file::sheet(name);
 	};
 	const data_file::Sheet *enemy = sheet("enemy");
+	const data_file::Sheet *midboss = sheet("midboss");
 	const data_file::Sheet *boss = sheet("boss");
 	tiles = sheet("tiles");
-	if (!enemy || !boss || !tiles) {
+	if (!enemy || !midboss || !boss || !tiles) {
 		return false;
 	}
 	// The original loads these files one after the other.
 	sprites[3] = { 128, enemy };
-	sprites[4] = { (128 + enemy->count), boss };
+	sprites[4] = { (128 + enemy->count), midboss };
+	sprites[5] = { (128 + enemy->count + midboss->count), boss };
 	return true;
 }
 
 const StageView::SpriteSheet *StageView::sheet_of(int sprite) const {
 	const SpriteSheet *found = nullptr;
 	for (const auto &s : sprites) {
-		if ((sprite >= s.first) && (sprite < (s.first + s.sheet->count))) {
+		if (s.sheet && (sprite >= s.first) && (sprite < (s.first + s.sheet->count))) {
 			found = &s;
 		}
 	}

@@ -7,6 +7,7 @@
 const StageRules STAGE_RULES[STAGES] = {
 	{ 0x74, 300, 2260, { 700, 1400 } }, // midboss, Rika
 	{ 0x50, 380, 2400, { 700, 1500 } }, // midboss, Meira
+	{ 0x67, 280, 930, { 500, 0 } }, // midbosses, Five Magic Stones
 };
 
 float World::boss_health() const {
@@ -23,6 +24,7 @@ void World::midboss_update() {
 	switch (data.number) {
 	case 0: stage1_midboss_update(); break;
 	case 1: stage2_midboss_update(); break;
+	case 2: stage3_midboss_update(); break;
 	}
 }
 
@@ -30,6 +32,7 @@ void World::boss_start() {
 	switch (data.number) {
 	case 0: rika_start(); break;
 	case 1: meira_start(); break;
+	case 2: stones_start(); break;
 	}
 }
 
@@ -37,6 +40,7 @@ bool World::boss_update() {
 	switch (data.number) {
 	case 0: return rika_update();
 	case 1: return meira_update();
+	case 2: return stones_update();
 	}
 	return true;
 }
@@ -92,26 +96,49 @@ void World::boss_draw_emblem(int center_x, int center_y) {
 			rgba(0xC8A0FF, int(170 * strength)), (-turn * 2)
 		);
 		break;
+	case 2:
+		// Five linked crystals for the Five Magic Stones.
+		draw.tint(
+			EFFECT_CRYSTALS, center_x, center_y, size, size,
+			rgba(0x2828A8, int(210 * strength)), turn
+		);
+		draw.light(
+			EFFECT_CRYSTALS, center_x, center_y, size, size,
+			rgba(0x88D0FF, int(160 * strength)), turn
+		);
+		break;
 	}
 }
 
 // The same for all bosses.
 void World::boss_draw_health(int center_x, int center_y) {
-	constexpr int FRAMES_TO_APPEAR = 40;
-	boss.ring_frame += (boss.ring_frame < FRAMES_TO_APPEAR);
-	const float grown = (float(boss.ring_frame) / FRAMES_TO_APPEAR);
-	// What is left of its health. Fills up at first, and then empties clockwise from the top.
 	// The midboss is close to the top of the screen, where a larger one would be
 	// cut off.
-	const float ring = (boss_active ? 148 : 108);
-	const float ring_line = (ring * 0.465f); // from the center to the line
-	draw.health_ring(
-		center_x, center_y, ring, (boss_health() * grown), int(255 * grown)
+	boss_draw_health_at(
+		center_x, center_y, boss_health(), boss.ring_frame,
+		(boss_active ? 148 : 108), boss_active
 	);
-	if (boss_active) {
+}
+
+void World::boss_draw_health_at(
+	int center_x, int center_y, float health, int &ring_frame, float size,
+	bool show_ticks
+) {
+	constexpr int FRAMES_TO_APPEAR = 40;
+	ring_frame += (ring_frame < FRAMES_TO_APPEAR);
+	const float grown = (float(ring_frame) / FRAMES_TO_APPEAR);
+	// What is left of its health. Fills up at first, and then empties clockwise from the top.
+	const float ring_line = (size * 0.465f); // from the center to the line
+	draw.health_ring(
+		center_x, center_y, size, (health * grown), int(255 * grown)
+	);
+	if (show_ticks) {
 		// Where the boss changes its attack.
 		const int hp = STAGE_RULES[data.number].boss_hp;
 		for (const int damage : STAGE_RULES[data.number].boss_attack_changes) {
+			if (damage <= 0) {
+				continue;
+			}
 			const float angle = ((damage * 6.2831853f) / hp);
 			const float x = (center_x + (ring_line * __builtin_sinf(angle)));
 			const float y = (center_y - (ring_line * __builtin_cosf(angle)));

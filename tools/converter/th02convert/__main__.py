@@ -54,11 +54,13 @@ def stage_entries(number, files, title, music_titles):
     layout = stages.read_dt1(files[f"{name}.dt1"])
     # Sprites are numbered from 128 on. Each file has a size of its own.
     enemies = images.read_bfnt(files[f"{name}.bft"])
-    bosses = images.read_bfnt(files[f"{name}.bmt"]) + images.read_bfnt(files[f"{name}.bbt"])
+    midboss = images.read_bfnt(files[f"{name}.bmt"])
+    boss = images.read_bfnt(files[f"{name}.bbt"])
     return {
         f"{name}.tiles": pack.sheet_entry(tiles),
         f"{name}.enemy": pack.sheet_entry(enemies),
-        f"{name}.boss": pack.sheet_entry(bosses),
+        f"{name}.midboss": pack.sheet_entry(midboss),
+        f"{name}.boss": pack.sheet_entry(boss),
         f"{name}.map": pack.map_entry(
             tiles[0].palette, images.read_map(files[f"{name}.map"]), layout.order
         ),

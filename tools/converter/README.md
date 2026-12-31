@@ -20,12 +20,12 @@ The first path can be the `.hdi` file or the `.zip` it came in. Add `--previews 
 | `.bft`, `.bbt`, `.bmt`, `.btt` | Sprites | Done |
 | `.mpn`, `.map`, `.dt1` | Stage tiles, map sections and their order | Done, enemies included |
 | `.rgb` | Palettes | Done |
-| `.m`, `.efc` | Music and sound effects | Songs of the title and Stages 1 and 2, all 19 effects |
-| `.txt` | Dialogue | Stages 1 and 2, broken into even lines by `script.py`. The other stages are read correctly, too |
+| `.m`, `.efc` | Music and sound effects | Songs of the title and Stages 1 to 3, all 19 effects |
+| `.txt` | Dialogue | Stages 1 to 3, broken into even lines by `script.py`. The other stages are read correctly, too |
 | `MAIN.EXE` | Stage and song titles, small pictures | Done |
 | `.rec` | Demo recordings | Unpacked, not converted |
 
-`TH02.DAT` holds the title picture and everything Stages 1 and 2 need. Converting takes about 20 seconds on a fast PC, most
+`TH02.DAT` holds the title picture and everything Stages 1 to 3 need. Converting takes about 30 seconds on a fast PC, most
 of it for the music.
 
 ## How the music is made

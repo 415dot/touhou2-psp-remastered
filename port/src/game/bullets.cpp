@@ -22,8 +22,10 @@ BulletColors bullet_colors(const Bullet &bullet) {
 	switch (bullet.sprite) {
 	case SPRITE_BULLET_GREEN: return { 0x50E060, 0x187828 };
 	case SPRITE_BULLET_PURPLE:
+	case SPRITE_BULLET_STAR:
 	case SPRITE_BALL_PURPLE: return { 0xC060FF, 0x7018B0 };
 	case SPRITE_BULLET_CURSE:
+	case SPRITE_BULLET_RED:
 	case SPRITE_BALL_RED: return { 0xFF4040, 0xB01020 };
 	default: return { 0xFFA030, 0xC04A08 };
 	}
@@ -57,14 +59,16 @@ void World::bullets_add(
 	) {
 		return;
 	}
-	speed += ((speed * performance) / 48);
-	speed += ((rank == Rank::EASY) ? -10 : ((rank == Rank::LUNATIC) ? 12 : 0));
-	if (speed < SPEED_MIN) {
-		bullet_slow_cycle++;
-		if ((rank == Rank::EASY) && (bullet_slow_cycle & 1)) {
-			return;
+	if (group != MOTION_GRAVITY) {
+		speed += ((speed * performance) / 48);
+		speed += ((rank == Rank::EASY) ? -10 : ((rank == Rank::LUNATIC) ? 12 : 0));
+		if (speed < SPEED_MIN) {
+			bullet_slow_cycle++;
+			if ((rank == Rank::EASY) && (bullet_slow_cycle & 1)) {
+				return;
+			}
+			speed = SPEED_MIN;
 		}
-		speed = SPEED_MIN;
 	}
 
 	const uint8_t motion = ((group >= MOTIONS) ? group : 0);
@@ -101,7 +105,7 @@ void World::bullets_add(
 	};
 
 	// Hard and Lunatic add slower copies behind every bullet.
-	const int layers = ((rank >= Rank::HARD) ? 2 : 1);
+	const int layers = (bullet_stack + 1);
 	Bullet *bullet = bullets;
 	Bullet *const end = (bullets + (sizeof(bullets) / sizeof(bullets[0])));
 	for (int layer = 0; layer < layers; layer++) {
@@ -141,6 +145,8 @@ void World::bullets_add(
 			bullet->vy = v.y;
 			bullet->motion = motion;
 			bullet->turns = 0;
+			bullet->angle = direction;
+			bullet->speed = uint8_t(bullet_speed);
 			if (a.last) {
 				bullet++;
 				break;
@@ -162,6 +168,29 @@ void World::bullet_move_specially(Bullet &bullet) {
 		bullet.vx += towards(left, (player.center_x() - (BULLET_SIZE / 2)));
 		bullet.vy += towards(top, (player.center_y() - 16));
 		break;
+	case MOTION_DECELERATE_TURN:
+		if (stage_frame & 7) {
+			break;
+		}
+		bullet.vx /= 2;
+		bullet.vy /= 2;
+		if ((bullet.vx == 0) && (bullet.vy == 0)) {
+			const uint8_t direction = angle_towards(
+				left, top, (player.center_x() - (BULLET_SIZE / 2)),
+				(player.center_y() - 16)
+			);
+			const Vector v = polar(direction, bullet.speed);
+			bullet.vx = v.x;
+			bullet.vy = v.y;
+			bullet.turns++;
+			if (bullet.turns >= bullet_turns_max) {
+				bullet.motion = 0;
+			}
+		}
+		break;
+	case MOTION_GRAVITY:
+		bullet.vy += bullet_gravity_speed;
+		break;
 	case MOTION_BOUNCE:
 		if (
 			(left < (PLAYFIELD_LEFT + BOUNCE_MARGIN)) ||
@@ -182,6 +211,10 @@ void World::bullet_move_specially(Bullet &bullet) {
 		}
 		break;
 	}
+}
+
+void World::bullets_set_stack_multiplier(uint8_t v) {
+	bullet_stack = ((rank >= Rank::HARD) ? v : 0);
 }
 
 void World::bullets_update() {

@@ -1,6 +1,6 @@
 # PSP program
 
-Stages 1 and 2 of the original from beginning to end: enemies, items, bombs, midbosses, Rika and Meira, dialogue, the clear bonus, music
+Stages 1 to 3 of the original from beginning to end: enemies, items, bombs, midbosses, Rika, Meira and the Five Magic Stones, dialogue, the clear bonus, music
 and sound, on all four difficulties. It plays and looks like the later Touhou games: 60 fps, slow movement, small hit
 areas, glowing effects, new menus, saved high scores. Reimu has shot type A only.
 

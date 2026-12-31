@@ -128,8 +128,9 @@ def effects():
     put(128, 128, np.clip(1.15 - np.abs(np.abs(r) - 2.4), 0, 1))
     put(0, 256, emblem_rika())
     put(128, 256, emblem_meira())
-    # There is room for two more emblems at (0, 384) and (128, 384), and for
-    # small pictures at (0, 192).
+    put(0, 384, emblem_stones())
+    # There is room for one more emblem at (128, 384), and for small pictures
+    # at (0, 192).
     write("effects.bin", swizzle((sheet * 255).round().astype(np.uint8)))
     Image.fromarray((sheet * 255).astype(np.uint8)).save(PREVIEW / "effects.png")
 
@@ -218,6 +219,44 @@ def emblem_meira():
                 at(0.05, turn), at(0.17, turn - 0.075), at(0.255, turn - 0.045),
                 at(0.215, turn), at(0.255, turn + 0.045), at(0.17, turn + 0.075),
             ], fill=235)
+
+    return emblem(shapes)
+
+
+def emblem_stones():
+    """Five linked crystals in a pentagon, for the Five Magic Stones."""
+    def shapes(d, at, circle):
+        c = 64 * SCALE
+        ring_r = 0.64
+        vertices = [at(ring_r, -0.25 + i / 5) for i in range(5)]
+        circle(d, 0.92, 1.0, 160)
+        circle(d, 0.86, 0.7, 110)
+        # Outer pentagon and inner pentagram linking the five stones.
+        d.line(vertices + [vertices[0]], fill=215, width=round(1.5 * SCALE), joint="curve")
+        star = [vertices[(i * 2) % 5] for i in range(6)]
+        d.line(star, fill=190, width=round(1.1 * SCALE), joint="curve")
+        # A faceted crystal at each corner.
+        for i in range(5):
+            turn = -0.25 + i / 5
+            cx, cy = at(ring_r, turn)
+            ux = math.cos(turn * math.tau)
+            uy = math.sin(turn * math.tau)
+            px, py = -uy, ux
+
+            def pt(along, across):
+                return cx + (ux * along + px * across) * c, cy + (uy * along + py * across) * c
+
+            outer = [pt(0.24, 0), pt(0.05, 0.13), pt(-0.18, 0.09), pt(-0.18, -0.09), pt(0.05, -0.13)]
+            inner = [pt(0.13, 0), pt(0.02, 0.06), pt(-0.10, 0.04), pt(-0.10, -0.04), pt(0.02, -0.06)]
+            d.polygon(outer, fill=90)
+            d.polygon(inner, fill=210)
+            d.line(outer + [outer[0]], fill=255, width=round(1.5 * SCALE), joint="curve")
+            for a, b in zip(outer, inner):
+                d.line([a, b], fill=235, width=round(0.9 * SCALE))
+        # Central core diamond.
+        core = [at(0.14, -0.25 + i / 5) for i in range(5)]
+        d.polygon(core, fill=160)
+        d.line(core + [core[0]], fill=255, width=round(1.2 * SCALE), joint="curve")
 
     return emblem(shapes)
 
@@ -476,6 +515,11 @@ def icons(inter):
 
 
 if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--effects":
+        PREVIEW = Path(sys.argv[2]) if len(sys.argv) > 2 else OUT
+        OUT.mkdir(exist_ok=True)
+        effects()
+        sys.exit(0)
     PREVIEW = Path(sys.argv[3]) if len(sys.argv) > 3 else OUT
     OUT.mkdir(exist_ok=True)
     effects()

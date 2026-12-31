@@ -30,6 +30,11 @@ constexpr Face STAGE_2_FACES[] = {
 	JOY, QUESTION, SWEAT, JOY, GENJII, MEIRA_SWEAT, SWEAT, GENJII, QUESTION,
 	GENJII, FROWN,
 };
+constexpr Face STAGE_3_FACES[] = {
+	ANGRY, GENJII, GENJII, FROWN, GENJII, CRY, GENJII, NEUTRAL,
+
+	FROWN, GENJII, FROWN,
+};
 
 struct Script {
 	const Face *faces;
@@ -45,6 +50,7 @@ template <int N> constexpr int boxes(const Face (&)[N]) { return N; }
 constexpr Script SCRIPTS[STAGES] = {
 	{ STAGE_1_FACES, 16, boxes(STAGE_1_FACES), 0, 0, 0, 0 },
 	{ STAGE_2_FACES, 24, boxes(STAGE_2_FACES), 2, 192, 48, SPRITE_MEIRA },
+	{ STAGE_3_FACES, 8, boxes(STAGE_3_FACES), -1, 0, 0, 0 },
 };
 
 // The screen turns white and back.

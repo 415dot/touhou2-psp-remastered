@@ -35,7 +35,7 @@ private:
 	void draw_commands(const World &world, float rest) const;
 	void draw_fade(const World &world) const;
 
-	SpriteSheet sprites[5] = {};
+	SpriteSheet sprites[6] = {};
 	const data_file::Sheet *tiles = nullptr;
 	const data_file::Sheet *faces = nullptr;
 	const data_file::Sheet *small = nullptr;

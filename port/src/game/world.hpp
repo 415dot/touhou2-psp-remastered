@@ -46,19 +46,25 @@ enum SpriteNumber {
 	SPRITE_OPTION = 72,
 	SPRITE_SHOT_HIT = 74,
 	SPRITE_BULLET_BEIGE = 80,
+	SPRITE_BULLET_RED = 81,
 	SPRITE_ITEM_1UP = 87,
 	SPRITE_BOSS_EXPLOSION = 88,
 	SPRITE_LASER_TOP = 91,
+	SPRITE_LASER_RED = 103,
 	SPRITE_LASER = 111,
 	SPRITE_MIDBOSS_1 = 148,
 	SPRITE_RIKA = 150,
 	SPRITE_BULLET_GREEN = 82,
 	SPRITE_BULLET_PURPLE = 83,
 	SPRITE_BULLET_CURSE = 84,
+	SPRITE_BULLET_STAR = 85,
+	SPRITE_BULLET_BALL = 86,
 	SPRITE_BALL_RED = 122,
 	SPRITE_BALL_PURPLE = 123,
 	SPRITE_MIDBOSS_2 = 136,
 	SPRITE_MEIRA = 141,
+	SPRITE_MIDBOSS_3 = 144,
+	SPRITE_STONES = 148,
 };
 
 enum SoundNumber {
@@ -147,6 +153,8 @@ struct Bullet {
 	int16_t x, y, vx, vy;
 	uint8_t motion = 0; // one of the special motions below, or 0
 	uint8_t turns = 0;
+	uint8_t angle = 0;
+	uint8_t speed = 0;
 };
 
 // Patterns that a single request can turn into.
@@ -163,6 +171,8 @@ enum BulletGroup : uint8_t {
 	// Special motions of a single 16x16 bullet.
 	MOTIONS = 0x80,
 	MOTION_CHASE = 0x80, // accelerates towards the player
+	MOTION_DECELERATE_TURN = 0x82, // slows to a stop, then aims at the player
+	MOTION_GRAVITY = 0x83, // pulled down each frame; ignores difficulty tuning
 	MOTION_BOUNCE = 0x87, // off all four edges
 };
 
@@ -266,6 +276,61 @@ struct Meira {
 	Slash slashes[40] = {};
 };
 
+struct Midboss3 {
+	static constexpr int COUNT = 2;
+	enum class State : uint8_t { ALIVE, KILL_ANIM, REMOVED };
+	struct Unit {
+		State state = State::ALIVE;
+		int x = 0, y = 0;
+		int x_before = 0, y_before = 0;
+		int damage = 0;
+		int kill_frame = 0;
+		int ring_frame = 0;
+		uint8_t angle = 0;
+	};
+	Unit units[COUNT] = {};
+	int loops = 0;
+};
+
+struct Stones {
+	static constexpr int COUNT = 5;
+	static constexpr int INNER_WEST = 0;
+	static constexpr int INNER_EAST = 1;
+	static constexpr int OUTER_WEST = 2;
+	static constexpr int OUTER_EAST = 3;
+	static constexpr int NORTH = 4;
+	enum class State : uint8_t { DORMANT, ACTIVE, KILL_ANIM, REMOVE, REMOVED };
+	struct Stone {
+		State state = State::DORMANT;
+		int x = 0, y = 0;
+		int sprite = SPRITE_STONES;
+		int damage = 0;
+		int kill_frame = 0;
+		int ring_frame = 0;
+		bool hit = false;
+	};
+	Stone stone[COUNT] = {};
+	int phase = 0;
+	int attack = 0;
+	uint32_t timer = 0;
+	int barrier_vram_y = 0;
+	uint8_t barrier_pending[TILES_X] = {};
+	int barrier_stage = 0;
+	int barrier_col = 0;
+	int barrier_done = 0;
+	int barrier_tiles[3] = {};
+	uint8_t inner_spread = 0;
+	uint8_t spiral_ring = 0;
+	uint8_t random_ring = 0;
+	int gravity_first = 0;
+	uint8_t fan_angle = 0;
+	uint8_t pincer_angle = 0;
+	uint8_t spiral_angle = 0;
+	uint8_t aim_angles[COUNT] = {};
+	int laser_x = 0;
+	int laser_state = 0;
+};
+
 // Numbers that differ between the stages.
 struct StageRules {
 	int midboss_progress; // when it appears
@@ -273,7 +338,7 @@ struct StageRules {
 	int boss_hp;
 	int boss_attack_changes[2]; // damage
 };
-constexpr int STAGES = 2;
+constexpr int STAGES = 3;
 extern const StageRules STAGE_RULES[STAGES];
 
 enum class Phase : uint8_t {
@@ -362,6 +427,8 @@ struct World {
 	Bomb bomb;
 	Bullet bullets[150] = {};
 	uint8_t bullet_slow_cycle = 0;
+	uint8_t bullet_stack = 0;
+	int bullet_gravity_speed = 1;
 	int bullet_turns_max = 1; // bullets that bounce do it once more than this
 	Spark sparks[64] = {};
 	uint8_t spark_next = 0;
@@ -377,11 +444,15 @@ struct World {
 	Laser lasers[12] = {};
 	Petal petals[50] = {};
 	int sky_frame = 0; // Stage 1: the change of colours that starts with the midboss
+	int sky_ring_radius = 0;
+	uint8_t sky_ring_angle = 0;
 	int lightning_frame = 0;
 	int lightning_at = 0;
 
 	Boss boss;
 	Meira meira;
+	Midboss3 midboss3;
+	Stones stones;
 	bool midboss_active = false;
 	bool boss_active = false;
 	bool boss_cleared = false;
@@ -442,6 +513,7 @@ struct World {
 		bullets_add(left, top, angle, group, speed, 0);
 	}
 	void bullet_move_specially(Bullet &bullet);
+	void bullets_set_stack_multiplier(uint8_t v);
 	void bullets_update();
 	void bullets_draw();
 	void bullets_clear();
@@ -486,6 +558,7 @@ struct World {
 	void sky_update();
 	void stage1_sky_update();
 	void stage2_sky_update();
+	void stage3_sky_update();
 	void petals_add();
 	void petals_update(bool rain);
 	void lightning_update();
@@ -496,6 +569,10 @@ struct World {
 	bool boss_update(); // returns true once it is defeated
 	void boss_draw_emblem(int center_x, int center_y);
 	void boss_draw_health(int center_x, int center_y);
+	void boss_draw_health_at(
+		int center_x, int center_y, float health, int &ring_frame, float size,
+		bool show_ticks
+	);
 	// Of the midboss or boss, from 0 to 1.
 	float boss_health() const;
 
@@ -517,6 +594,32 @@ struct World {
 	void meira_dash(int dx, int dy); // leaves a slash behind
 	bool meira_explode();
 	void slashes_update();
+
+	// stage3_midboss.cpp, stage3_stones.cpp
+	void stage3_midboss_update();
+	void stage3_midboss_attack(int i);
+	void stage3_midboss_explode(int i);
+	void stones_start();
+	bool stones_update();
+	void stones_check_hits();
+	void stones_draw();
+	void stones_explode(int i);
+	bool stones_wake(int i);
+	bool stones_sleep_north();
+	bool stones_barrier_step(const int tiles[3]);
+	void stones_attack_inner();
+	void stones_attack_outer(int removed);
+	void stones_attack_laser_walls();
+	void stones_attack_symmetric_fan();
+	void stones_attack_aimed_lasers();
+	void stones_attack_pincer_pellets();
+	void stones_attack_closing_lasers();
+	void stones_attack_gravity();
+	void stones_attack_accelerating_rings();
+	void stones_attack_random_lasers();
+	void stones_attack_aimed_pincers();
+	void stones_attack_dual_spiral();
+	void stones_attack_laser_barrage();
 
 	// dialogue.cpp
 	void dialogue_start(bool after_boss);

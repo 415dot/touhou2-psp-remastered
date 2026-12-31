@@ -4,6 +4,7 @@ void World::sky_update() {
 	switch (data.number) {
 	case 0: stage1_sky_update(); break;
 	case 1: stage2_sky_update(); break;
+	case 2: stage3_sky_update(); break;
 	}
 }
 
@@ -38,7 +39,7 @@ void World::stage1_sky_update() {
 	lightning_update();
 }
 
-// It rains from the start. Lightning comes with the midboss.
+// Lightning comes with the midboss.
 void World::stage2_sky_update() {
 	sky_frame++;
 	spark_accel_x = -1;
@@ -47,6 +48,66 @@ void World::stage2_sky_update() {
 	}
 	petals_update(true);
 	lightning_update();
+}
+
+// Genmukai's background cycles through red, green, blue and magenta with an
+// expanding ring of 64 lights after a brief slowdown flash.
+void World::stage3_sky_update() {
+	constexpr int CENTER_X = 224;
+	constexpr int CENTER_Y = 200;
+	sky_frame++;
+	if (sky_frame < 0xA8) {
+		return;
+	}
+	if (sky_frame == 0xA8) {
+		sounds.play(SOUND_BOSS_EXPLOSION);
+	} else if (sky_frame < 0xC8) {
+		// One soft flash instead of the original flicker.
+		if (sky_frame <= 0xB4) {
+			palette.tone = (Palette::TONE_NORMAL + ((0xB4 - sky_frame) * 5));
+		}
+		shake = 2.5f;
+		slowdown = 3;
+		sky_ring_radius = 0;
+		sky_ring_angle = 0;
+	} else if (sky_frame < 0x190) {
+		if (sky_frame == 0xC8) {
+			slowdown = 1;
+			palette.tone = Palette::TONE_NORMAL;
+		}
+		palette.colors[0] = { uint8_t(200 - (sky_frame >> 1)), 0, 0 };
+		sky_ring_radius = (sky_frame - 0xC8);
+		sky_ring_angle++;
+	} else if (sky_frame < 0x258) {
+		palette.colors[0] = { 0, uint8_t(44 - (sky_frame >> 1)), 0 };
+		sky_ring_radius = (sky_frame - 0x190);
+		sky_ring_angle--;
+	} else if (sky_frame < 0x320) {
+		palette.colors[0] = { 0, 0, uint8_t(144 - (sky_frame >> 1)) };
+		sky_ring_radius = (sky_frame - 0x258);
+		sky_ring_angle++;
+	} else if (sky_frame < 0x3E8) {
+		const uint8_t v = uint8_t(244 - (sky_frame >> 1));
+		palette.colors[0] = { v, 0, v };
+		sky_ring_radius = (sky_frame - 0x320);
+		sky_ring_angle--;
+	} else {
+		sky_frame = 0xC8;
+	}
+
+	if (sky_frame > 0xA8) {
+		for (int i = 0; i < 64; i++) {
+			const uint8_t angle = (sky_ring_angle + (i * 4));
+			const int x = (CENTER_X + ((sky_ring_radius * cos256(angle)) >> 8));
+			const int y = (CENTER_Y + ((sky_ring_radius * sin256(angle)) >> 8));
+			if (
+				(x >= PLAYFIELD_LEFT) && (x < PLAYFIELD_RIGHT) &&
+				(y >= PLAYFIELD_TOP) && (y < PLAYFIELD_BOTTOM)
+			) {
+				draw.light(EFFECT_DISC, x, y, 4, 4, rgba(0xC8B8FF, 150));
+			}
+		}
+	}
 }
 
 void World::petals_add() {
