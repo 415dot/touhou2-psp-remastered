@@ -1,0 +1,11 @@
+# The original game and anything made from it must never be published.
+*.zip
+*.hdi
+*.DAT
+/previews/
+
+# Build output and downloaded tools
+/port/build/
+/port/dist/
+/tools/ppsspp/
+__pycache__/

@@ -1,0 +1,169 @@
+#include "world.hpp"
+
+namespace {
+
+constexpr int PELLET_SIZE = 8;
+constexpr int BULLET_SIZE = 16;
+constexpr int SPEED_MIN = 16;
+
+// Where the [i]th bullet of a group flies, relative to the requested angle.
+struct Aim {
+	int angle;
+	bool at_player;
+	bool last;
+};
+
+Aim ring(int i, int count) {
+	return { (i * (256 / count)), false, (i >= (count - 1)) };
+}
+
+Aim spread(int count, int step, int i, bool at_player) {
+	// Odd groups have one bullet in the middle, even ones leave a gap there.
+	int angle;
+	if (count & 1) {
+		angle = (((i + 1) / 2) * step);
+	} else {
+		angle = ((step / 2) + ((i / 2) * step));
+	}
+	const bool positive = ((count & 1) ? (i & 1) : !(i & 1));
+	return { (positive ? angle : -angle), at_player, (i >= (count - 1)) };
+}
+
+}
+
+void World::bullets_add(
+	int left, int top, uint8_t angle, uint8_t group, int speed, int sprite
+) {
+	if (
+		(left < (PLAYFIELD_LEFT - PELLET_SIZE)) || (left > PLAYFIELD_RIGHT) ||
+		(top < (PLAYFIELD_TOP - BULLET_SIZE)) || (top > (PLAYFIELD_BOTTOM - 1)) ||
+		bomb.active
+	) {
+		return;
+	}
+	speed += ((speed * performance) / 48);
+	speed += ((rank == Rank::EASY) ? -10 : ((rank == Rank::LUNATIC) ? 12 : 0));
+	if (speed < SPEED_MIN) {
+		bullet_slow_cycle++;
+		if ((rank == Rank::EASY) && (bullet_slow_cycle & 1)) {
+			return;
+		}
+		speed = SPEED_MIN;
+	}
+
+	const auto aim = [&](int i) -> Aim {
+		// Spreads come in blocks of six: narrow, medium and wide, first without
+		// and then with aiming at the player.
+		if ((group >= 0x01) && (group <= 0x18)) {
+			static constexpr uint8_t STEPS[4][3] = {
+				{ 6, 12, 18 }, { 8, 16, 24 }, { 6, 18, 30 }, { 6, 12, 18 }
+			};
+			const int count = ((group - 1) / 6);
+			const int kind = ((group - 1) % 6);
+			return spread((2 + count), STEPS[count][kind % 3], i, (kind >= 3));
+		}
+		switch (group) {
+		case 0x19: return { 0, true, true };
+		case 0x1A: return { random.next8(), false, true };
+		case 0x1B: return { random.next8(), false, (i >= angle) };
+		case 0x20: return { 0, false, true };
+		case 0x21: return ring(i, 4);
+		case 0x22: return ring(i, 2);
+		case 0x23: return { (i ? (0x80 - (angle * 2)) : 0), false, (i > 0) };
+		case 0x24: return ring(i, 8);
+		case 0x25: return ring(i, 16);
+		case 0x26: return spread(2, 28, i, true);
+		case 0x27: return ring(i, 32);
+		case BULLETS_RANDOM_ANGLE_AND_SPEED:
+			return { random.next8(), false, (i >= angle) };
+		default: return { 0, true, false };
+		}
+	};
+
+	// Hard and Lunatic add slower copies behind every bullet.
+	const int layers = ((rank >= Rank::HARD) ? 2 : 1);
+	Bullet *bullet = bullets;
+	Bullet *const end = (bullets + (sizeof(bullets) / sizeof(bullets[0])));
+	for (int layer = 0; layer < layers; layer++) {
+		if (layer > 0) {
+			speed >>= 1;
+			if (rank == Rank::LUNATIC) {
+				speed += 8;
+			}
+			if (speed < SPEED_MIN) {
+				break;
+			}
+		}
+		for (int i = 0; bullet < end; bullet++) {
+			if (bullet->slot != Slot::FREE) {
+				continue;
+			}
+			const Aim a = aim(i++);
+			int bullet_speed = speed;
+			if (group == BULLETS_RANDOM_ANGLE_AND_SPEED) {
+				bullet_speed += (random.next8() & 31);
+			}
+			uint8_t direction = (angle + a.angle);
+			if (a.at_player) {
+				direction += angle_towards(
+					left, top,
+					(player.center_x() - (PELLET_SIZE / 2)),
+					(player.center_y() - (PELLET_SIZE / 2))
+				);
+			}
+			const Vector v = polar(direction, bullet_speed);
+			bullet->slot = Slot::ALIVE;
+			bullet->pellet = (sprite == 0);
+			bullet->sprite = sprite;
+			bullet->x = to_subpixels(left);
+			bullet->y = to_subpixels(top);
+			bullet->vx = v.x;
+			bullet->vy = v.y;
+			if (a.last) {
+				bullet++;
+				break;
+			}
+		}
+	}
+}
+
+void World::bullets_update() {
+	for (auto &bullet : bullets) {
+		if (bullet.slot != Slot::ALIVE) {
+			continue;
+		}
+		bullet.x += bullet.vx;
+		bullet.y += bullet.vy;
+		const int left = to_pixel(bullet.x);
+		const int top = to_pixel(bullet.y);
+		if (
+			(left <= (PLAYFIELD_LEFT - 12)) || (left >= PLAYFIELD_RIGHT) ||
+			(top >= PLAYFIELD_BOTTOM) || (top <= (PLAYFIELD_TOP - BULLET_SIZE))
+		) {
+			bullet.slot = Slot::REMOVED;
+			continue;
+		}
+		const int half = ((bullet.pellet ? PELLET_SIZE : BULLET_SIZE) / 2);
+		const int x = (left + half - player.center_x());
+		const int y = (top + half - player.center_y());
+		const bool hit = (bullet.pellet
+			? ((x >= -5) && (x < 5) && (y >= -8) && (y <= 2))
+			: ((x >= -11) && (x < 11) && (y >= -12) && (y <= 8))
+		);
+		if (hit) {
+			player.hit = true;
+			bullet.slot = Slot::REMOVED;
+		} else if (bullet.pellet) {
+			draw.small(left, top, SMALL_PELLET, COLOR_WHITE);
+		} else {
+			draw.sprite(left, top, bullet.sprite);
+		}
+	}
+}
+
+void World::bullets_clear() {
+	for (auto &bullet : bullets) {
+		// Bullets removed in this very frame free their slots right away.
+		bullet.slot = ((bullet.slot == Slot::ALIVE) ? Slot::REMOVED : Slot::FREE);
+	}
+}

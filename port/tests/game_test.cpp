@@ -1,0 +1,300 @@
+// Expected numbers were worked out by hand from the original's code. Uses a
+// made-up stage, so no game files are needed.
+#include <cstdio>
+#include <cstring>
+#include <memory>
+
+#include "../src/game/world.hpp"
+
+static int failures = 0;
+
+static void check_equal(int actual, int expected, const char *what) {
+	if (actual != expected) {
+		std::printf("FAILED: %s is %d, expected %d\n", what, actual, expected);
+		failures++;
+	}
+}
+
+static StageMap map = {};
+static StageEnemies enemies = {};
+static StageText text = {};
+static BombBlocks blocks = {};
+
+using WorldPointer = std::unique_ptr<World>;
+
+static WorldPointer playing(Rank rank = Rank::NORMAL) {
+	const StageData data = { &map, &enemies, &text, &blocks };
+	auto world = std::make_unique<World>(data, rank, 1, 0);
+	world->phase = Phase::PLAYING;
+	return world;
+}
+
+static WorldPointer moved(uint8_t keys, int frames) {
+	auto world = playing();
+	for (int i = 0; i < frames; i++) {
+		world->step(keys);
+	}
+	return world;
+}
+
+static int count_bullets(const World &world) {
+	int count = 0;
+	for (const auto &bullet : world.bullets) {
+		count += (bullet.slot == Slot::ALIVE);
+	}
+	return count;
+}
+
+static void test_maths() {
+	check_equal(sin256(0), 0, "sine of 0");
+	check_equal(sin256(0x40), 256, "sine of a quarter turn");
+	check_equal(cos256(0x80), -256, "cosine of a half turn");
+	check_equal(angle_towards(0, 0, 10, 0), 0x00, "angle to the right");
+	check_equal(angle_towards(0, 0, 0, 10), 0x40, "angle down");
+	check_equal(angle_towards(0, 0, -10, 0), 0x80, "angle to the left");
+	check_equal(angle_towards(0, 0, 0, -10), 0xC0, "angle up");
+	check_equal(angle_towards(0, 0, -10, -10), 0xA0, "angle up and left");
+	Random random(1);
+	check_equal(random.next15(), 346, "Borland's first random number for 1");
+}
+
+static void test_movement() {
+	const auto left = [](uint8_t k, int n) { return moved(k, n)->player.left; };
+	const auto top = [](uint8_t k, int n) { return moved(k, n)->player.top; };
+	check_equal(left(KEY_LEFT, 1), (208 - 5), "left after 1 frame");
+	check_equal(left(KEY_LEFT, 2), (208 - 9), "left after 2 frames");
+	check_equal(left(KEY_LEFT, 3), (208 - 14), "left after 3 frames");
+	check_equal(top(KEY_UP, 2), (336 - 9), "up");
+	check_equal(left((KEY_UP | KEY_RIGHT), 2), (208 + 7), "diagonal x");
+	check_equal(top((KEY_UP | KEY_RIGHT), 2), (336 - 7), "diagonal y");
+	check_equal(left(KEY_LEFT, 200), 28, "left edge");
+	check_equal(left(KEY_RIGHT, 200), 390, "right edge");
+	check_equal(top(KEY_UP, 200), 16, "top edge");
+	check_equal(top(KEY_DOWN, 200), 344, "bottom edge");
+	check_equal(left((KEY_LEFT | KEY_RIGHT), 5), 208, "left and right");
+	check_equal(top((KEY_LEFT | KEY_RIGHT | KEY_UP), 5), 336, "three directions");
+	check_equal(
+		moved((KEY_UP | KEY_RIGHT), 1)->player.sprite, SPRITE_PLAYER_RIGHT, "sprite"
+	);
+}
+
+static void test_scrolling() {
+	auto world = playing();
+	int frames = 0;
+	while (!world->scroll_done && (frames < 100000)) {
+		world->player.invincible_frames = 100;
+		world->step(0);
+		frames++;
+		if (frames == 1) check_equal(world->scroll_line, 399, "scroll, frame 1");
+		if (frames == 4) check_equal(world->scroll_line, 399, "scroll, frame 4");
+		if (frames == 5) check_equal(world->scroll_line, 398, "scroll, frame 5");
+		if (frames == 29) check_equal(world->progress, 1, "progress after 8 pixels");
+	}
+	check_equal(frames, ((2176 * 4) + 1), "frames until the boss");
+	check_equal(world->progress, (2176 / 8), "progress at the boss");
+	check_equal(int(world->phase), int(Phase::DIALOGUE), "dialogue starts");
+}
+
+static void test_shots() {
+	auto world = playing();
+	world->step(KEY_SHOT);
+	const Shot &shot = world->shots[0];
+	check_equal(int(shot.slot), int(Slot::ALIVE), "shot");
+	check_equal(shot.x, ((208 + 8) * 16), "shot x");
+	check_equal(shot.y, (((336 + 32) * 16) - 192), "shot y after its first frame");
+	check_equal(world->hits(200, 300, 32, 96), 6, "damage on the lowest level");
+	check_equal(world->hits(200, 300, 32, 96), 0, "a shot only hits once");
+
+	world = playing();
+	world->player.power = 80;
+	world->player_set_shot_level();
+	check_equal(world->player.shot_level, 9, "highest level");
+	world->step(KEY_SHOT);
+	int count = 0;
+	for (const auto &s : world->shots) {
+		count += (s.slot == Slot::ALIVE);
+	}
+	check_equal(count, 6, "shots on the highest level");
+}
+
+static void test_bullets() {
+	auto world = playing();
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 32);
+	check_equal(world->bullets[0].vy, 32, "speed on Normal");
+	check_equal(count_bullets(*world), 1, "one bullet");
+	world->pellets_add(200, 100, 0, BULLETS_16_RING, 32);
+	check_equal(count_bullets(*world), 17, "ring of 16");
+
+	world = playing();
+	world->pellets_add(200, 100, 0x40, BULLETS_4_WIDE, 160);
+	const int angles[] = { (0x40 + 15), (0x40 - 15), (0x40 + 45), (0x40 - 45) };
+	for (int i = 0; i < 4; i++) {
+		check_equal(world->bullets[i].vx, polar(angles[i], 160).x, "spread");
+	}
+
+	world = playing(Rank::EASY);
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 32);
+	check_equal(world->bullets[0].vy, 22, "speed on Easy");
+	world = playing(Rank::HARD);
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 40);
+	check_equal(count_bullets(*world), 2, "a slower copy on Hard");
+	check_equal(world->bullets[1].vy, 20, "speed of the slower copy");
+
+	world = playing();
+	world->performance = 12;
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 32);
+	check_equal(world->bullets[0].vy, 40, "speed for a good player");
+}
+
+static void test_miss() {
+	auto world = playing();
+	world->player.power = 40;
+	world->player_set_shot_level();
+	world->player.hit = true;
+	// Being hit in one frame counts in the next one.
+	int frames = 0;
+	while (world->player.hit && (frames < 1000)) {
+		world->step(0);
+		frames++;
+		if (frames == 24) {
+			check_equal(world->player.power, 32, "power after a miss");
+			int items = 0;
+			for (const auto &item : world->items) {
+				items += (item.slot == Slot::ALIVE);
+			}
+			check_equal(items, 5, "items after a miss");
+		}
+	}
+	check_equal(frames, 68, "frames of a miss");
+	check_equal(world->player.lives, 1, "lives after a miss");
+	check_equal(world->player.bombs, 3, "bombs after a miss");
+	check_equal(world->player.top, 318, "position after a miss");
+	check_equal(world->stage_misses, 1, "counted misses");
+
+	world->player.lives = 0;
+	world->player.invincible_frames = 0;
+	world->player.hit = true;
+	for (int i = 0; i < 30; i++) {
+		world->step(0);
+	}
+	check_equal(int(world->phase), int(Phase::GAME_OVER), "game over");
+	world->continue_game();
+	check_equal(world->player.lives, 2, "lives after continuing");
+	check_equal(int(world->phase), int(Phase::ENTERING), "goes on");
+}
+
+static void test_bomb() {
+	auto world = playing();
+	world->pellets_add(200, 100, 0x40, BULLETS_1, 32);
+	int frames = 0;
+	do {
+		world->step(KEY_BOMB);
+		frames++;
+		if (frames == 1) check_equal(count_bullets(*world), 0, "bullets cleared");
+	} while (world->bomb.active && (frames < 1000));
+	check_equal(frames, (34 + 156), "frames of a bomb");
+	check_equal(world->player.bombs, 2, "bombs left");
+	check_equal(world->palette.tone, 100, "brightness after a bomb");
+	check_equal(world->slowdown, 1, "speed after a bomb");
+}
+
+static void test_items_and_score() {
+	auto world = playing();
+	world->score_delta = 3200;
+	world->score_update();
+	check_equal(world->score, 100, "first part of the score");
+	for (int i = 0; i < 31; i++) {
+		world->score_update();
+	}
+	check_equal(world->score, 3200, "whole score");
+	world->score = 99999;
+	world->score_delta = 32;
+	world->score_update();
+	check_equal(world->player.lives, 3, "extra life");
+
+	Item item = { Slot::ALIVE, ItemType::POINT, 100, 0, 0, 0 };
+	world->score_delta = 0;
+	world->item_collect(item, 64);
+	check_equal(world->score_delta, 5120, "point item at the top");
+	world->score_delta = 0;
+	world->item_collect(item, 100);
+	check_equal(world->score_delta, 2100, "point item further down");
+}
+
+static void test_enemies() {
+	// One enemy in column 10 that moves down 2 pixels per frame for 3 frames,
+	// fires, then leaves.
+	enemies.template_count = 1;
+	enemies.wave_count = 1;
+	EnemyTemplate &t = enemies.templates[0];
+	t = {};
+	t.spawn_top = 64;
+	t.sprite = 18;
+	t.hp = 10;
+	t.score_low = 100;
+	t.drop = (2 + int(ItemType::BOMB));
+	const uint8_t script[] = { 0x01, 3, 0, 2, 0x25, 0x20, 40, 0x21, 0x40, 0x10 };
+	std::memcpy(t.script, script, sizeof(script));
+	enemies.waves[0].progress = 1;
+	std::memset(enemies.waves[0].templates, 0xFF, 48);
+	enemies.waves[0].templates[9] = 0;
+
+	auto world = playing();
+	const Enemy *enemy = &world->enemies[0];
+	for (int i = 0; i < 29; i++) {
+		world->step(0);
+	}
+	check_equal(int(enemy->slot), int(Slot::FREE), "not there yet");
+	world->step(0);
+	check_equal(enemy->x, 96, "enemy x");
+	check_equal(enemy->y, 66, "enemy y");
+	world->step(0);
+	world->step(0);
+	check_equal(enemy->y, 70, "enemy y after 3 frames");
+	world->step(0);
+	check_equal(count_bullets(*world), 1, "enemy fires");
+	check_equal(int(enemy->slot), int(Slot::REMOVED), "enemy leaves");
+
+	world = playing();
+	enemy = &world->enemies[0];
+	for (int i = 0; i < 30; i++) {
+		world->step(0);
+	}
+	Shot &shot = world->shots[0];
+	shot = { Slot::ALIVE, 0, 52, 0, int16_t(100 * 16), int16_t(80 * 16), 0, 0 };
+	world->step(0);
+	check_equal(enemy->damage, 6, "enemy damage");
+	shot = { Slot::ALIVE, 0, 52, 0, int16_t(100 * 16), int16_t(80 * 16), 0, 0 };
+	world->step(0);
+	check_equal(enemy->killed, true, "enemy is killed");
+	check_equal(int(world->items[0].type), int(ItemType::BOMB), "dropped item");
+	enemies = {};
+}
+
+static void test_sounds() {
+	SoundEffects sounds;
+	sounds.play(SOUND_ENEMY_KILLED);
+	sounds.play(SOUND_ENEMY_HIT);
+	check_equal(sounds.update(), SOUND_ENEMY_KILLED, "more important sound");
+	check_equal(sounds.update(), SoundEffects::NONE, "started only once");
+	sounds.play(SOUND_BOMB);
+	check_equal(sounds.update(), SoundEffects::NONE, "less important sound");
+	sounds.play(SOUND_MISS);
+	check_equal(sounds.update(), SOUND_MISS, "interrupting sound");
+}
+
+int main() {
+	map.length = 20;
+	test_maths();
+	test_movement();
+	test_scrolling();
+	test_shots();
+	test_bullets();
+	test_miss();
+	test_bomb();
+	test_items_and_score();
+	test_enemies();
+	test_sounds();
+	std::printf("game: %s\n", failures ? "FAILED" : "ok");
+	return (failures != 0);
+}

@@ -1,0 +1,424 @@
+#pragma once
+
+#include <cstdint>
+
+#include "draw_list.hpp"
+#include "maths.hpp"
+#include "palette.hpp"
+#include "playfield.hpp"
+#include "sound_effects.hpp"
+#include "stage_data.hpp"
+
+// The state of a running stage, and the rules that change it. Translated from
+// the original program with the help of the ReC98 project. Each part has a file
+// of its own, and stage.cpp runs them in the original's order.
+
+enum Key : uint8_t {
+	KEY_UP = (1 << 0),
+	KEY_DOWN = (1 << 1),
+	KEY_LEFT = (1 << 2),
+	KEY_RIGHT = (1 << 3),
+	KEY_SHOT = (1 << 4),
+	KEY_BOMB = (1 << 5),
+	KEYS_MOVEMENT = (KEY_UP | KEY_DOWN | KEY_LEFT | KEY_RIGHT),
+};
+
+enum class Rank : uint8_t { EASY, NORMAL, HARD, LUNATIC };
+
+// A removed entity keeps its slot until the start of the next frame.
+enum class Slot : uint8_t { FREE, ALIVE, REMOVED };
+
+// Colours with a fixed meaning.
+constexpr int COLOR_SPARK = 14;
+constexpr int COLOR_WHITE = 15;
+
+enum SpriteNumber {
+	SPRITE_PLAYER = 0,
+	SPRITE_PLAYER_LEFT = 2,
+	SPRITE_PLAYER_RIGHT = 3,
+	SPRITE_PLAYER_MISS = 4,
+	SPRITE_EXPLOSION = 10,
+	SPRITE_LASER_CHARGE = 30,
+	SPRITE_DIALOGUE_BOX = 34,
+	SPRITE_ITEM = 68,
+	SPRITE_OPTION = 72,
+	SPRITE_SHOT_HIT = 74,
+	SPRITE_BULLET_BEIGE = 80,
+	SPRITE_ITEM_1UP = 87,
+	SPRITE_BOSS_EXPLOSION = 88,
+	SPRITE_LASER_TOP = 91,
+	SPRITE_LASER = 111,
+	SPRITE_MIDBOSS_1 = 148,
+	SPRITE_RIKA = 150,
+};
+
+enum SoundNumber {
+	SOUND_SHOT = 1,
+	SOUND_MISS = 2,
+	SOUND_ENEMY_KILLED = 3,
+	SOUND_ENEMY_HIT = 4,
+	SOUND_LASER_CHARGE = 6,
+	SOUND_LASER = 7,
+	SOUND_EXTEND = 8,
+	SOUND_BOMB = 9,
+	SOUND_ITEM = 13,
+	SOUND_BOSS_EXPLOSION = 14,
+	SOUND_BOMB_PARTICLES = 15,
+	SOUND_BOMB_END = 16,
+	SOUND_BOMB_FLASH = 17,
+	SOUND_BOSS_DEFEATED = 18,
+};
+
+struct Player {
+	static constexpr int W = 32;
+	static constexpr int H = 48;
+	static constexpr int LEFT_START = (PLAYFIELD_CENTER_X - (W / 2));
+	static constexpr int TOP_START = (PLAYFIELD_BOTTOM - H);
+	static constexpr int POWER_MAX = 80;
+	static constexpr int LIVES_MAX = 5;
+	static constexpr int BOMBS_MAX = 5;
+	static constexpr int SHOT_LEVEL_MAX = 9;
+
+	int left = LEFT_START;
+	int top = TOP_START;
+	int left_before = LEFT_START; // in the previous frame
+	int option_left = 0; // of the left option
+	int option_top = 0;
+	int sprite = SPRITE_PLAYER;
+	bool odd_frame = false;
+
+	int lives = 2; // not counting the current one
+	int bombs = 3;
+	int power = 1;
+	int power_overflow = 0;
+	int shot_level = 0;
+
+	bool hit = false;
+	bool missing = false; // from being hit until respawning is over
+	int miss_frame = 0;
+	int invincible_frames = 0;
+	bool invincible_through_bomb = false;
+
+	uint8_t volley_a = 0xFF, volley_b = 0xFF;
+	uint8_t volley_a_wait = 0, volley_b_wait = 0;
+	int8_t shot_focus = 0;
+
+	int center_x() const { return (left + (W / 2)); }
+	int center_y() const { return (top + (H / 2)); }
+};
+
+struct Shot {
+	Slot slot;
+	uint8_t hit;
+	uint8_t sprite;
+	uint8_t blink;
+	int16_t x, y, vx, vy;
+};
+
+struct Bomb {
+	bool active = false;
+	bool opening = false; // the circle that every bomb starts with
+	int frame = 0;
+	Palette::Color color_0_before, color_3_before;
+
+	struct Particle { int16_t x, y; uint8_t age; } particles[32] = {};
+};
+
+struct Bullet {
+	Slot slot;
+	bool pellet;
+	uint8_t sprite;
+	int16_t x, y, vx, vy;
+};
+
+// Patterns that a single request can turn into.
+enum BulletGroup : uint8_t {
+	BULLETS_3_MEDIUM_AIMED = 0x0B,
+	BULLETS_4_MEDIUM = 0x0E,
+	BULLETS_4_WIDE = 0x0F,
+	BULLETS_4_WIDE_AIMED = 0x12,
+	BULLETS_1_AIMED = 0x19,
+	BULLETS_RANDOM_ANGLE_AND_SPEED = 0x1C,
+	BULLETS_1 = 0x20,
+	BULLETS_16_RING = 0x25,
+};
+
+struct Spark {
+	Slot slot;
+	bool sprite;
+	bool default_sprite;
+	uint8_t age;
+	uint8_t angle;
+	uint8_t speed;
+	int16_t x, y, vx, vy;
+};
+
+enum class ItemType : uint8_t { POWER, POINT, BOMB, BIG_POWER, EXTRA_LIFE };
+
+struct Item {
+	Slot slot;
+	ItemType type;
+	int16_t left, top; // [top] is in subpixels
+	int16_t vx, vy;
+};
+
+struct PointNumber {
+	Slot slot;
+	uint8_t age;
+	int16_t left, top;
+	uint16_t points;
+};
+
+struct Enemy {
+	Slot slot;
+	uint8_t kind;
+	uint8_t script_at;
+	uint8_t age;
+	bool killed, leaves_vertically, hidden, harmless;
+	uint8_t group, bullet_speed;
+	int8_t vx, vy;
+	int16_t x, y;
+	int16_t frame;
+	int16_t cel, cel_mode;
+	int16_t angle;
+	int16_t counter;
+	int16_t damage;
+	bool left_half;
+};
+
+struct Laser {
+	Slot slot;
+	uint8_t state;
+	uint8_t charge_cel;
+	uint8_t sprite;
+	int16_t x, y;
+	int16_t wait, duration;
+};
+
+struct Petal {
+	Slot slot;
+	uint8_t speed;
+	int16_t x, y;
+};
+
+// Shared by the midboss and the boss, as in the original.
+struct Boss {
+	int x = 0, y = 0;
+	int frame = 0;
+	int damage = 0;
+	int sprite = 0;
+	int state = 0;
+	int pattern_frame = 0;
+	uint8_t angle = 0;
+	bool defeated = false;
+	int explosion_frame = 0;
+};
+
+enum class Phase : uint8_t {
+	ENTERING, PLAYING, DIALOGUE, BONUS, LEAVING, FINISHED, GAME_OVER
+};
+
+struct Dialogue {
+	enum class Part : uint8_t { SLIDE_IN, TYPE, RELEASE, PRESS, SLIDE_OUT };
+
+	Part part = Part::SLIDE_IN;
+	bool after_boss = false;
+	int box_left = 0;
+	int box = 0; // of all boxes in the stage
+	int sequence_end = 0;
+	int characters = 0;
+	int loops = 0;
+	int scene_commands = 0;
+	int text_length[2] = {};
+};
+
+struct Bonus {
+	static constexpr int ROWS = 6;
+
+	int rows[ROWS] = {};
+	int sum = 0;
+	int point_items = 0;
+	int total = 0;
+	bool released = false;
+};
+
+enum class Music : uint8_t { NONE, STAGE, BOSS };
+
+struct World {
+	World(const StageData &data, Rank rank, uint32_t seed, int32_t hiscore);
+
+	// Runs one frame of the original's 56.4 per second.
+	void step(uint8_t keys);
+
+	// Goes on after a game over.
+	void continue_game();
+
+	StageData data;
+	Rank rank;
+	Random random;
+	Phase phase = Phase::ENTERING;
+	int phase_frame = 0;
+
+	// Background
+	int scroll_line = 0;
+	static constexpr int FRAMES_PER_SCROLL = 4;
+	int scroll_cycle = 0;
+	int scrolled = 0; // pixels in this frame
+	bool scroll_done = false;
+	int map_row = 0; // topmost one
+	int map_line = 0; // topmost pixel within that row
+	uint8_t tiles[TILE_ROWS][TILES_X] = {};
+	int progress = 0;
+	bool progress_changed = false;
+
+	uint32_t stage_frame = 0;
+	int slowdown = 1; // screen refreshes per frame
+	int shake = 0; // pixels to the left
+
+	Palette palette;
+	DrawList draw;
+	SoundEffects sounds;
+	int sound_started = SoundEffects::NONE;
+	Music music = Music::STAGE;
+	bool stage_title_shown = true;
+	int music_title_frames = 0; // so far, 0 hides it
+
+	Player player;
+	Shot shots[38] = {};
+	Bomb bomb;
+	Bullet bullets[150] = {};
+	uint8_t bullet_slow_cycle = 0;
+	Spark sparks[64] = {};
+	uint8_t spark_next = 0;
+	int spark_accel_x = 0;
+	Item items[20] = {};
+	uint8_t item_next = 0;
+	uint8_t item_drops = 0;
+	int item_big_power_override = 0;
+	PointNumber point_numbers[20] = {};
+
+	Enemy enemies[25] = {};
+	uint32_t wave = 0;
+	Laser lasers[12] = {};
+	Petal petals[50] = {};
+	int sky_frame = 0; // the change of colours that starts with the midboss
+	int lightning_frame = 0;
+	int lightning_at = 0;
+
+	Boss boss;
+	bool midboss_active = false;
+	bool boss_active = false;
+	bool boss_cleared = false;
+
+	Dialogue dialogue;
+	Bonus bonus;
+	bool continued = false;
+
+	int performance = 0; // how well the player does, makes bullets faster
+	int32_t score = 0;
+	int32_t score_delta = 0; // still to be added
+	int score_step = 0;
+	int32_t hiscore = 0;
+	unsigned int extends = 0;
+	int continues_used = 0;
+	int point_items = 0;
+	int stage_misses = 0;
+	int stage_bombs = 0;
+
+	// stage.cpp
+	void background_init();
+	void scroll();
+	void scroll_finish();
+	void set_tile(int x, int vram_y, uint8_t tile);
+	void play_frame(uint8_t keys);
+	void finish_frame();
+	void free_removed();
+	int performance_max() const { return ((rank == Rank::EASY) ? 4 : 16); }
+
+	// player.cpp
+	void player_control(uint8_t keys);
+	void player_update();
+	void player_miss_update();
+	void player_shoot(uint8_t keys);
+	void player_draw(int sprite);
+	void player_set_shot_level();
+
+	// shots.cpp
+	void shots_add(int sprite);
+	void shots_update();
+	// Returns the damage that shots and bombs do to an area.
+	int hits(int left, int top, int w, int h);
+
+	// bomb.cpp
+	void bomb_start();
+	void bomb_update();
+	bool bomb_reimu_a();
+
+	// bullets.cpp
+	void bullets_add(
+		int left, int top, uint8_t angle, uint8_t group, int speed, int sprite
+	);
+	void pellets_add(
+		int left, int top, uint8_t angle, uint8_t group, int speed
+	) {
+		bullets_add(left, top, angle, group, speed, 0);
+	}
+	void bullets_update();
+	void bullets_clear();
+
+	// sparks.cpp
+	void sparks_init();
+	void sparks_add(int left, int top, int speed, int count, bool sprite);
+	void sparks_update();
+
+	// items.cpp
+	void items_add(int left, int top, ItemType type);
+	void items_add_random(int left, int top);
+	void items_add_miss(bool game_over);
+	void items_update();
+	void item_collect(Item &item, int top);
+	void point_numbers_add(int left, int top, int points);
+	void point_numbers_update();
+
+	// score.cpp
+	void score_init();
+	void score_update();
+	void score_commit();
+	void score_add_bonus();
+	void score_check_extend(bool as_bomb);
+
+	// enemies.cpp
+	void enemies_spawn();
+	void enemies_update();
+	void enemy_draw(const Enemy &enemy, bool hit);
+	void enemy_fire(const Enemy &enemy, uint8_t angle);
+	int enemy_script(Enemy &enemy); // returns one of the values below
+	static constexpr int SCRIPT_DONE = 0;
+	static constexpr int SCRIPT_AGAIN = 1;
+	static constexpr int SCRIPT_SKIP_ENEMY = 2;
+
+	// lasers.cpp
+	void lasers_add(int x, int y, int wait, int duration, int sprite);
+	void lasers_charge();
+	void lasers_update();
+
+	// sky.cpp
+	void sky_update();
+
+	// midboss1.cpp
+	void midboss_update();
+
+	// rika.cpp
+	void rika_start();
+	bool rika_update(); // returns true once she is defeated
+	void rika_move();
+	void rika_attack();
+	bool rika_explode();
+	void boss_explosion(int center_x, int center_y);
+
+	// dialogue.cpp
+	void dialogue_start(bool after_boss);
+	bool dialogue_update(uint8_t keys); // returns true at its end
+	int dialogue_face() const;
+	void bonus_start();
+};

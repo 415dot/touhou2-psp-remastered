@@ -1,0 +1,53 @@
+#pragma once
+
+#include <cstdint>
+
+#include "clip.hpp"
+#include "game/stage_data.hpp"
+
+// Reads TH02.DAT, which tools/converter makes from the player's own game.
+// The file layout is described in tools/converter/th02convert/pack.py.
+namespace data_file {
+
+constexpr int PIECE_W = 352;
+
+struct Picture {
+	uint16_t width;
+	uint16_t height;
+	uint8_t padding[60];
+	uint32_t palette[16];
+	uint8_t pieces[2][(PIECE_W / 2) * 400];
+};
+static_assert(sizeof(Picture) == (128 + (2 * 70400)));
+
+constexpr int SHEET_W = 256;
+
+// Equally sized sprites or tiles in rows. 4-bit pixels follow the header.
+struct Sheet {
+	uint16_t cell_w;
+	uint16_t cell_h;
+	uint16_t count;
+	uint16_t columns;
+	uint8_t padding[56];
+
+	const uint8_t *pixels() const {
+		return reinterpret_cast<const uint8_t *>(this + 1);
+	}
+};
+static_assert(sizeof(Sheet) == 64);
+
+enum class Status { OK, MISSING, DAMAGED };
+
+// Loads the whole file into memory.
+Status load(const char *path);
+
+// These return nullptr if the loaded file has no such entry.
+const Picture *picture(const char *name);
+const Sheet *sheet(const char *name);
+const clip::Clip *clip(const char *name);
+
+// Fills in everything about the first stage. Returns false if any of it is
+// missing or damaged.
+bool stage(StageData &stage);
+
+}

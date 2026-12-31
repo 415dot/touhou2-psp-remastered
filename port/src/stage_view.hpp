@@ -1,0 +1,36 @@
+#pragma once
+
+#include "data_file.hpp"
+#include "game/world.hpp"
+
+// Draws the playfield at the original's 384x368 pixels into spare video memory,
+// then scales the finished picture onto the screen. Scaling only once keeps gaps
+// from opening between tiles, and keeps the picture comparable to the original.
+class StageView {
+public:
+	// Returns false if TH02.DAT misses one of the pictures.
+	bool init();
+
+	// Call between sceGuStart() and sceGuFinish(). [screen_buffer] is the
+	// buffer that drawing goes back to afterwards.
+	void draw(const World &world, void *screen_buffer);
+
+private:
+	struct SpriteSheet {
+		int first; // sprite number
+		const data_file::Sheet *sheet;
+	};
+
+	const SpriteSheet *sheet_of(int sprite) const;
+	void update_palettes(const Palette &palette);
+	void draw_tiles(const World &world) const;
+	void draw_commands(const World &world) const;
+	void draw_fade(const World &world) const;
+
+	SpriteSheet sprites[5] = {};
+	const data_file::Sheet *tiles = nullptr;
+	const data_file::Sheet *faces = nullptr;
+	const data_file::Sheet *small = nullptr;
+	const data_file::Sheet *font = nullptr;
+	const data_file::Sheet *bomb_picture = nullptr;
+};

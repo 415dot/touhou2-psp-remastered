@@ -1,0 +1,262 @@
+"""Uses made-up data only, so no game files are needed to run it."""
+
+import math
+import struct
+import sys
+import tempfile
+import unittest
+from pathlib import Path
+
+sys.path.insert(0, str(Path(__file__).parents[1]))
+
+from th02convert import ConvertError, adpcm, archive, chip, hdi, images, pack, stages, x86
+
+
+def archive_with(name, packed, unpacked_size, kind):
+    hidden = bytes(b ^ 0xFF for b in name.encode()).ljust(13, b"\0")
+    header = struct.pack("<HB13sIII4x", kind, 0, hidden, len(packed), unpacked_size, 64)
+    return header + bytes(32) + bytes(b ^ archive.KEY for b in packed)
+
+
+class BitWriter:
+    def __init__(self):
+        self.text = ""
+
+    def bytes(self):
+        text = self.text + "0" * 64
+        text = text[:len(text) // 8 * 8]
+        return bytes(int(text[i:i + 8], 2) for i in range(0, len(text), 8))
+
+
+def pi_file(width, height, bits):
+    writer = BitWriter()
+    writer.text = bits
+    return (
+        b"Pi\x1a\0" + bytes([0, 0, 0, 4]) + b"TEST" + struct.pack(">H", 0)
+        + struct.pack(">HH", width, height) + bytes(range(48)) + writer.bytes()
+    )
+
+
+class ArchiveTest(unittest.TestCase):
+    def test_rle_repeats(self):
+        self.assertEqual(archive.rle_decode(b"ab"), b"ab")
+        self.assertEqual(archive.rle_decode(b"aa\x03b"), b"aaaaab")
+        self.assertEqual(archive.rle_decode(b"aa\x00a\x01"), b"aaaa")
+
+    def test_unpack_both_kinds(self):
+        self.assertEqual(
+            archive.unpack(archive_with("A.PI", b"zz\x02", 4, archive.TYPE_RLE)),
+            {"a.pi": b"zzzz"},
+        )
+        self.assertEqual(
+            archive.unpack(archive_with("B.M", b"zz\x02", 3, archive.TYPE_RAW)),
+            {"b.m": b"zz\x02"},
+        )
+
+    def test_wrong_size_is_reported(self):
+        with self.assertRaises(ConvertError):
+            archive.unpack(archive_with("A.PI", b"zz\x02", 5, archive.TYPE_RLE))
+
+
+class DiskTest(unittest.TestCase):
+    def test_reads_a_file_over_two_clusters(self):
+        boot = bytearray(512)
+        boot[0] = 0xEB
+        struct.pack_into("<HBHBHHBH", boot, 11, 512, 1, 1, 1, 16, 64, 0xF8, 1)
+        fat = bytearray(512)
+        # FAT12 entries 2 -> 4 -> end: the file skips cluster 3.
+        fat[3:6] = bytes([0x04, 0x00, 0x00])
+        fat[6:8] = bytes([0xFF, 0x0F])
+        root = bytearray(512)
+        root[0:11] = b"HELLO   TXT"
+        struct.pack_into("<HI", root, 26, 2, 600)
+        disk = bytes(boot + fat + root) + b"A" * 512 + b"x" * 512 + b"B" * 512
+        image = struct.pack("<8I", 0, 0, 32, 0, 0, 0, 0, 0) + disk + bytes(512 * 64)
+        self.assertEqual(
+            hdi.FatVolume(image).files(), {"HELLO.TXT": b"A" * 512 + b"B" * 88}
+        )
+
+    def test_rejects_other_files(self):
+        with self.assertRaises(ConvertError):
+            hdi.FatVolume(bytes(100_000))
+        with tempfile.TemporaryDirectory() as folder:
+            with self.assertRaises(ConvertError):
+                hdi.load_image(Path(folder) / "missing.hdi")
+
+
+class ImageTest(unittest.TestCase):
+    def test_pi_copy_and_colour_run(self):
+        # First pair: colour 0, colour 0 (both the most recent: bits 1,0).
+        # Then "same as previous pair" (00) with length 1, then a repeated
+        # position code (00), meaning new colours: index 1 of row 0 is 15,
+        # then index 0 of row 15 is 15, then stop.
+        picture = images.read_pi(pi_file(2, 2, "1010" "00" "0" "00" "11" "10" "0"))
+        self.assertEqual(picture.pixels, bytes([0, 0, 15, 15]))
+        self.assertEqual(picture.palette[1], (0, 0, 0))
+
+    def test_pi_cut_short(self):
+        data = pi_file(640, 400, "1010")
+        with self.assertRaises(ConvertError):
+            images.read_pi(data)
+
+    def test_bfnt_pixels_and_palette_order(self):
+        header = struct.pack("<5sBBB4H8sIHH", b"BFNT\x1a", 0x83, 0, 0, 8, 1, 0, 1,
+                             b"TEST", 0, 0, 0)
+        palette = bytes([0x10, 0x20, 0x30]) + bytes(45)
+        sprites = images.read_bfnt(
+            header + palette + bytes.fromhex("12345678" "9abcdef0")
+        )
+        self.assertEqual(sprites[0].pixels, bytes(range(1, 9)))
+        self.assertEqual(sprites[1].pixels, bytes([9, 10, 11, 12, 13, 14, 15, 0]))
+        self.assertEqual(sprites[0].palette[0], (2 * 17, 3 * 17, 1 * 17))
+
+    def test_mpn_planes(self):
+        planes = bytearray(128)
+        planes[0] = 0x80          # plane 0, first pixel
+        planes[96] = 0xC0         # plane 3, first two pixels
+        tile = images.read_mpn(b"MPTN\0\0" + bytes(48) + bytes(planes))[0]
+        self.assertEqual(tile.pixels[:3], bytes([9, 8, 0]))
+
+
+class PackTest(unittest.TestCase):
+    def test_swizzle_order(self):
+        data = bytes(range(256))  # 32 bytes wide, 8 rows
+        out = pack.swizzle(data, 32)
+        self.assertEqual(out[:32], bytes(range(16)) + bytes(range(32, 48)))
+        self.assertEqual(out[128:144], bytes(range(16, 32)))
+
+    def test_layout(self):
+        data = pack.build({"one": b"abc", "two": b"d" * 65})
+        name, offset, size = struct.unpack_from("<16sII", data, 16 + 24)
+        self.assertEqual((name.rstrip(b"\0"), offset % 64, size), (b"two", 0, 65))
+        self.assertEqual(data[offset:offset + size], b"d" * 65)
+
+    def test_picture_pieces(self):
+        pixels = bytes(x * 16 // 640 for _ in range(400) for x in range(640))
+        entry = pack.picture_entry(images.Picture(640, 400, pixels), [(1, 2, 3)] * 16)
+        self.assertEqual(len(entry), 128 + 2 * 352 // 2 * 400)
+        self.assertEqual(entry[64:68], bytes([1, 2, 3, 255]))
+        self.assertEqual(entry[-1], 0xFF)
+
+    def test_sheet(self):
+        cells = [images.Picture(32, 8, bytes([i]) * 256) for i in (3, 5)]
+        entry = pack.sheet_entry(cells)
+        self.assertEqual(struct.unpack_from("<4H", entry), (32, 8, 2, 8))
+        self.assertEqual(len(entry), 64 + 128 * 8)
+        # Each 32-pixel cell is exactly one 16-byte wide texture block.
+        self.assertEqual(entry[64:192], b"\x33" * 128)
+        self.assertEqual(entry[192:320], b"\x55" * 128)
+
+    def test_map(self):
+        sections = [bytes([i]) * 192 for i in range(16)]
+        entry = pack.map_entry([(1, 2, 3)] * 16, sections, bytes([4, 7]))
+        self.assertEqual(len(entry), 64 + 3072 + 4 + 320)
+        self.assertEqual(entry[64 + 192], 1)
+        self.assertEqual(entry[64 + 3072:64 + 3072 + 7], bytes([2, 0, 0, 0, 4, 7, 0]))
+
+    def test_text(self):
+        self.assertEqual(pack.plain_text("Ａ～ｂ　".encode("cp932")), "A-b")
+        entry = pack.text_entry("Title", ["One", "Two"], ["x" * 60])
+        self.assertEqual(len(entry), 40 * 131)
+        self.assertEqual(entry[40:44], b"One\0")
+        self.assertEqual(entry[120:160], b"x" * 39 + b"\0")
+
+
+def stage_file(waves=1, column=1):
+    body = struct.pack("<HH", 0, 2) + bytes([3, 5])
+    body += struct.pack("<H", 2)
+    body += b"a" * 28 + bytes([1, 2, 0xFF])
+    body += b"b" * 28 + bytes([0xFE, 0, 0xFF])
+    body += struct.pack("<H", waves)
+    body += struct.pack("<H", 7) + bytes([column]) + bytes([0xFF]) * 47
+    return struct.pack("<H", len(body) - 2) + body
+
+
+class StageTest(unittest.TestCase):
+    def test_layout(self):
+        layout = stages.read_dt1(stage_file())
+        self.assertEqual(layout.order, bytes([3, 5]))
+        self.assertEqual(layout.templates[0], (b"a" * 28, bytes([1, 2])))
+        self.assertEqual(layout.templates[1], (b"b" * 28, bytes([1, 2])))
+        self.assertEqual(layout.waves[0][0], 7)
+        entry = pack.enemies_entry(layout)
+        self.assertEqual(len(entry), 8 + 32 * 92 + 256 * 52)
+
+    def test_damaged_layouts(self):
+        for data in (stage_file(waves=2), stage_file(column=2), b"", b"abc"):
+            with self.assertRaises(ConvertError):
+                stages.read_dt1(data)
+
+    def test_dialogue(self):
+        line = b"Hello".ljust(38) + b"\r\n"
+        self.assertEqual(
+            stages.read_dialogue(line * 2 + b"\x1a"), [b"Hello".ljust(38)] * 2
+        )
+
+
+class CpuTest(unittest.TestCase):
+    def run_code(self, code):
+        def on_interrupt(number):
+            self.cpu.stopped = True
+            return True
+
+        self.cpu = x86.Cpu(on_interrupt, lambda port: 0, lambda port, value: None)
+        self.cpu.memory[0x1000:0x1000 + len(code)] = code
+        self.cpu.registers[x86.SP] = 0x800
+        self.assertIsNone(self.cpu.run(0x1000, 1000))
+        return self.cpu.registers
+
+    def test_loop_and_arithmetic(self):
+        # mov cx,5; xor ax,ax; add ax,cx; loop -4; sub ax,16; sbb bx,bx; int 20h
+        r = self.run_code(bytes.fromhex("b90500" "31c0" "01c8" "e2fc" "2d1000" "19db" "cd20"))
+        self.assertEqual((r[x86.AX], r[x86.BX], r[x86.CX]), (0xFFFF, 0xFFFF, 0))
+
+    def test_code_that_changes_itself(self):
+        # mov al,1; inc byte [1001h]; cmp al,3; jne back to the start; int 20h
+        r = self.run_code(bytes.fromhex("b001" "fe060110" "3c03" "75f6" "cd20"))
+        self.assertEqual(r[x86.AX] & 255, 3)
+
+    def test_multiply_and_divide(self):
+        # mov ax,1234h; mov bx,100h; mul bx; mov cx,300h; div cx; int 20h
+        r = self.run_code(bytes.fromhex("b83412" "bb0001" "f7e3" "b90003" "f7f1" "cd20"))
+        self.assertEqual((r[x86.AX], r[x86.DX]), divmod(0x123400, 0x300))
+
+
+class SoundTest(unittest.TestCase):
+    def test_adpcm_follows_a_wave(self):
+        wave = [round(9000 * math.sin(i / 20)) for i in range(3000)]
+        data = adpcm.encode(wave)
+        self.assertEqual(len(data), 3 * adpcm.BLOCK_BYTES)
+        decoded = adpcm.decode(data)
+        errors = [abs(a - b) for a, b in zip(wave[200:], decoded[200:])]
+        self.assertLess(max(errors), 400)
+        # The last block gives the same alone.
+        self.assertEqual(adpcm.decode(data[-adpcm.BLOCK_BYTES:]), decoded[2048:])
+
+    @staticmethod
+    def pitch(samples):
+        crossings = sum(a < 0 <= b for a, b in zip(samples, samples[1:]))
+        return crossings * chip.RATE / len(samples)
+
+    def test_fm_pitch_and_release(self):
+        writes = [(0, 0xB0, 7), (0, 0xA4, 0x24), (0, 0xA0, 0x0E)]
+        for wave in range(0, 16, 4):
+            quiet = 0 if wave == 0 else 127
+            writes += [(0, 0x30 + wave, 1), (0, 0x40 + wave, quiet),
+                       (0, 0x50 + wave, 31), (0, 0x80 + wave, 15)]
+        writes += [(0, 0x28, 0x10), (0.5, 0x28, 0)]
+        samples = chip.render_fm(writes, 0, chip.RATE)
+        self.assertAlmostEqual(self.pitch(samples[:chip.RATE // 2]), 439.3, delta=3)
+        self.assertAlmostEqual(max(samples[:20000]), 4095, delta=20)
+        self.assertEqual(max(samples[-4410:]), 0)
+        self.assertIsNone(chip.render_fm(writes, 1, 100))
+
+    def test_square_pitch(self):
+        writes = [(0, 7, 0x3E), (0, 0, 28), (0, 1, 1), (0, 8, 15)]
+        samples = [s - 2700 for s in chip.render_square(writes, 0, chip.RATE)]
+        self.assertAlmostEqual(self.pitch(samples), 439.4, delta=2)
+        self.assertIsNone(chip.render_square(writes, 1, 100))
+
+
+if __name__ == "__main__":
+    unittest.main()
