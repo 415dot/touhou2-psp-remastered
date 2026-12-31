@@ -36,3 +36,35 @@ Notes for the post-port review of each build.
 - **Original comparison:** Stage 3 was translated from ReC98 assembly without a side-by-side PC-98 emulator capture.
 - **Instrument balance:** `stage2.m` and `boss2.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.
 - **Laser sprite check:** lasers in `stones_attack_laser_walls` use `SPRITE_LASER_RED (103)` and the closing/random lasers use `0x6F (111)` directly as passed in the assembly.
+
+## Build 14: Stage 4 (midboss, Mima's appearance, Marisa)
+
+### Implementation notes
+- **Converter (`TH02.DAT` v8):** padded rows in `pack.sheet_entry()` to `SHEET_W` (256) so 48px-wide sprite sheets (`stage3_b.bft`, and Stage 5's `mima1.bft` / `mima2.bft`) pack cleanly. Added top-level `mima` (`mima.bft`), `marisa` (`stage3_b.bft`), and `orbs` (`stage3_b.btt`) entries.
+- **Dynamic sprite banks & hidden tiles:** `StageView` switches between `STAGE`, `MIMA_SEAL`, and `MARISA` banks matching the original's runtime `super_entry_bfnt` replacements, and skips tile rendering when `hide_tiles` is set for the boss cutscene and fight.
+- **Fast scrolling & fixed eclipse:** `StageRules` now carries `scroll_speed` and `scroll_interval` (Stage 4 scrolls 2 lines every frame). While tiles are visible on Stage 4, `StageView::draw_tiles()` overlays the fixed 6×6 eclipse block at `(176, 152)` with color 0 transparent.
+- **Midboss:** two encounters at progress `0x3B0` (left -> right, drops Bomb) and `0x660` (right -> left, drops Extra Life), resetting `midboss_progress = -1` after the second so it cannot re-trigger while `progress` lingers on `0x660`.
+- **Marisa & shield orbs:** 4 orbiting orbs (110 hit-frame HP, `bomb_hit_mask = 3`, glowing connecting lines and individual health rings). Marisa takes 0 damage with `SOUND_SHIELD` while any orb remains, becomes vulnerable after 2 orb-summon cycles, and self-destructs after 7. Added `MOTION_DRIFT_ANGLE_AND_SPEED` (`0x84`), `MOTION_DRIFT_ANGLE_CHASE` (`0x85`), and `MOTION_1` (`0xFF`).
+- **Emblem:** `EFFECT_STARS` (faceted five-pointed star with five smaller orbiting stars) placed at `(128, 384)` in `effects.bin`, drawn in warm magenta-gold behind Marisa while attacking.
+- **Dialogue:** 52 boxes — 8 intro (black background), 180-frame glowing orb Mima appearance (`MIMA_APPEARS`), 16 Mima boxes over her 8×8 `mima.bft` portrait, white-flash swap to Marisa with `SOUND_SLASH` and `boss3.m`, 11 Marisa boxes, 4 generic post-boss boxes, then branching on `continues_used` (boxes 39..46 with box 42 formatted as `"%d times already!!"`, or skipping directly to 47..51).
+
+### Quirks / deliberate differences
+- Fixed `drift_sign_2 * 16` in `marisa_attack_star_rain()` after UBSan flagged left-shifting `-1`.
+- Stage 4 midboss keeps the original `vram_y` kill check (`> 96 && < 336`).
+- Falling background stars are rendered as glowing `EFFECT_STAR` sprites behind Marisa using the cycling palette colors `[10, 12, 13, 13, 12, 10]`, preserving the exact RNG calls.
+
+### Memory
+- `song3.stage`: 3,844,216 bytes
+- `song3.boss`: 2,662,576 bytes
+- Combined Stage 4 song pair: **6,506,792 bytes (~6.21 MB)**
+
+### Tested
+- Converter unit tests: 31/31 passed.
+- `port/build.sh`: 0 warnings, all PC tests passed (`frame_pacer`, `button_gate`, `data_file`, `game` including drift motions, fast scroll, and continue branching, `save`, `mixer`, and 48/48 `play_test` runs across Stages 1–4, all 4 difficulties, 3 seeds each; max 724 draw commands).
+- PPSSPP scripted run (Stages 1–4): visually verified Stage 4 title card, fast scrolling Reimaden floor with fixed white eclipse, both midboss encounters, pre-boss intro dialogue, Mima's 8×8 sealed portrait, Marisa appearance & seamless 2-half sprite, Marisa star emblem, 4 orbs with health rings and connecting lines, star rain, triple explosion, post-boss non-continued dialogue, Stage Clear, and "To be continued". Shown frame rate stayed at 59.9 fps with 0.7–1.9 ms work time (aside from the first frame after loading).
+
+### Not tested / guesses
+- **Real PSP hardware:** Build 14 has only run in PPSSPP; PSP-1000 memory headroom is unverified.
+- **Original comparison:** Stage 4 was translated from ReC98 assembly without a side-by-side PC-98 emulator capture.
+- **Continued post-boss dialogue:** the `continues_used > 0` branch and box 42 formatting were tested in `game_test` but not captured in PPSSPP (scripted run never loses a life).
+- **Instrument balance:** `stage3.m` and `boss3.m` use the converter's estimated balance and were not auditioned side-by-side against a real PC-98.

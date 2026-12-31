@@ -93,6 +93,9 @@ def convert(source, output, previews=None):
             "font": pack.sheet_entry(images.read_bfnt(files["mikoft.bft"])),
             "faces": pack.sheet_entry(images.read_mpn(files["miko_k.mpn"])),
             "bomb.picture": pack.wide_picture_entry(images.read_pi(files["bomb1.pi"])),
+            "mima": pack.sheet_entry(images.read_bfnt(files["mima.bft"])),
+            "marisa": pack.sheet_entry(images.read_bfnt(files["stage3_b.bft"])),
+            "orbs": pack.sheet_entry(images.read_bfnt(files["stage3_b.btt"])),
         }
         for number in range(sound.STAGES):
             entries.update(stage_entries(

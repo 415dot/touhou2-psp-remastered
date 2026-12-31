@@ -32,6 +32,7 @@ World::World(const StageData &data, Rank rank, uint32_t seed, int32_t hiscore)
 	sparks_init();
 	score_init();
 	bullet_stack = ((rank >= Rank::HARD) ? 1 : 0);
+	midboss_progress = STAGE_RULES[data.number].midboss_progress;
 	player_set_shot_level();
 	background_init();
 }
@@ -50,6 +51,8 @@ World::World(const StageData &data, uint32_t seed, const World &before)
 	performance = before.performance;
 	item_drops = before.item_drops;
 	item_big_power_override = before.item_big_power_override;
+	hide_tiles = false;
+	sprite_bank = SpriteBank::STAGE;
 }
 
 void World::background_init() {
@@ -71,12 +74,14 @@ void World::set_tile(int x, int vram_y, uint8_t tile) {
 // The original scrolls by moving the start of the picture within video memory.
 void World::scroll() {
 	scrolled = 0;
-	if (scroll_done || ((scroll_cycle % FRAMES_PER_SCROLL) != 0)) {
+	const StageRules &rules = STAGE_RULES[data.number];
+	if (scroll_done || ((scroll_cycle % rules.scroll_interval) != 0)) {
 		scroll_cycle++;
 		return;
 	}
-	scrolled = 1;
-	if (--scroll_line < 0) {
+	scrolled = rules.scroll_speed;
+	scroll_line -= scrolled;
+	if (scroll_line < 0) {
 		scroll_line += SCREEN_ROLL_H;
 	}
 }
@@ -89,7 +94,8 @@ void World::scroll_finish() {
 		progress++;
 		progress_changed = true;
 	}
-	if (--map_line < 0) {
+	map_line -= scrolled;
+	if (map_line < 0) {
 		map_line += TILE_SIZE;
 		map_row++;
 		if (uint32_t(map_row / ROWS_PER_SECTION) >= data.map->length) {
@@ -132,7 +138,7 @@ void World::play_frame(uint8_t keys) {
 	progress_changed = false;
 
 	sky_update();
-	if (progress == STAGE_RULES[data.number].midboss_progress) {
+	if (progress == midboss_progress) {
 		midboss_active = true;
 	}
 	scroll();

@@ -17,7 +17,8 @@ static uint8_t bot(const World &world) {
 	const Player &p = world.player;
 	int target_x = 208;
 	if (world.boss_active || world.midboss_active) {
-		target_x = (world.boss.x + 16);
+		const int offset = (((world.data.number == 3) && world.boss_active) ? 32 : 16);
+		target_x = (world.boss.x + offset);
 	} else {
 		for (const auto &enemy : world.enemies) {
 			if ((enemy.slot == Slot::ALIVE) && (enemy.y < 250) && !enemy.killed) {

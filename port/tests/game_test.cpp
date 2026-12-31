@@ -289,6 +289,63 @@ static void test_bullet_motions() {
 	world->bullets_set_stack_multiplier(1);
 	world->pellets_add(200, 100, 0x40, BULLETS_1, 40);
 	check_equal(count_bullets(*world), 3, "stack 1 re-enables extra Hard layer");
+
+	// Drift angle and speed turns the bullet each frame until drift_frames.
+	world = playing();
+	world->bullet_drift_angle = 4;
+	world->bullet_drift_speed = 2;
+	world->bullet_drift_frames = 2;
+	world->bullets_add(200, 100, 0x40, MOTION_DRIFT_ANGLE_AND_SPEED, 32, SPRITE_BULLET_STAR);
+	world->bullets_update();
+	check_equal(world->bullets[0].angle, 0x44, "drift angle increments");
+	check_equal(world->bullets[0].speed, 34, "drift speed increments");
+	world->bullets_update();
+	world->bullets_update();
+	check_equal(world->bullets[0].motion, 0, "drift clears after drift_frames");
+
+	// Drift angle chase adjusts angle and chases the player.
+	world = playing();
+	world->bullet_drift_angle = 2;
+	world->bullet_drift_speed = 3;
+	world->bullet_drift_frames = 1;
+	world->bullets_add(100, 100, 0x00, MOTION_DRIFT_ANGLE_CHASE, 32, SPRITE_BULLET_STAR);
+	world->bullets_update();
+	check_equal(world->bullets[0].angle, 0x02, "drift chase increments angle");
+	check_equal((world->bullets[0].vx > polar(0x02, 32).x), true, "drift chase pulls toward player");
+	world->bullets_update();
+	check_equal(world->bullets[0].motion, 0, "drift chase clears after drift_frames");
+}
+
+static void test_stage4_scroll_and_dialogue() {
+	const StageData stage4 = { 3, &map, &enemies, &text };
+	auto world = std::make_unique<World>(stage4, Rank::NORMAL, 1, 0);
+	world->phase = Phase::PLAYING;
+	world->scroll();
+	world->scroll_finish();
+	check_equal(world->scrolled, 2, "stage 4 scrolls 2 pixels per frame");
+	check_equal(world->scroll_line, 398, "stage 4 scroll_line after frame 1");
+	for (int i = 0; i < 3; i++) {
+		world->scroll();
+		world->scroll_finish();
+	}
+	check_equal(world->progress, 1, "stage 4 advances progress every 4 frames");
+
+	// Post-boss branching without continues skips boxes 39..46.
+	world->continues_used = 0;
+	world->dialogue_start(true);
+	world->dialogue.part = Dialogue::Part::PRESS;
+	world->dialogue.box = 38;
+	world->dialogue_update(KEY_SHOT);
+	check_equal(world->dialogue.box, 47, "no continues skips to box 47");
+
+	// With continues, box 42 formats continues_used into line 0.
+	world->continues_used = 3;
+	world->dialogue_start(true);
+	check_equal(world->dialogue.sequence_end, 47, "continued ends at box 47");
+	world->dialogue.box = 42;
+	char line[sizeof(StageText::title)];
+	world->dialogue_line(0, line, sizeof(line));
+	check_equal(std::strcmp(line, "3 times already!!"), 0, "formats continue count");
 }
 
 static void test_stage3_sky() {
@@ -486,6 +543,7 @@ int main() {
 	test_enemies();
 	test_sounds();
 	test_stage3_sky();
+	test_stage4_scroll_and_dialogue();
 	std::printf("game: %s\n", failures ? "FAILED" : "ok");
 	return (failures != 0);
 }

@@ -29,6 +29,7 @@ private:
 		const data_file::Sheet *sheet;
 	};
 
+	void apply_bank(SpriteBank bank);
 	const SpriteSheet *sheet_of(int sprite) const;
 	void update_palettes(const Palette &palette);
 	void draw_tiles(const World &world) const;
@@ -36,6 +37,13 @@ private:
 	void draw_fade(const World &world) const;
 
 	SpriteSheet sprites[6] = {};
+	SpriteBank loaded_bank = SpriteBank::STAGE;
+	const data_file::Sheet *stage_enemy = nullptr;
+	const data_file::Sheet *stage_midboss = nullptr;
+	const data_file::Sheet *stage_boss = nullptr;
+	const data_file::Sheet *mima_seal = nullptr;
+	const data_file::Sheet *marisa = nullptr;
+	const data_file::Sheet *orbs = nullptr;
 	const data_file::Sheet *tiles = nullptr;
 	const data_file::Sheet *faces = nullptr;
 	const data_file::Sheet *small = nullptr;

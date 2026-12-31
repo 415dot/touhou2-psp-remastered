@@ -129,8 +129,8 @@ def effects():
     put(0, 256, emblem_rika())
     put(128, 256, emblem_meira())
     put(0, 384, emblem_stones())
-    # There is room for one more emblem at (128, 384), and for small pictures
-    # at (0, 192).
+    put(128, 384, emblem_marisa())
+    # Small pictures fit at (0, 192).
     write("effects.bin", swizzle((sheet * 255).round().astype(np.uint8)))
     Image.fromarray((sheet * 255).astype(np.uint8)).save(PREVIEW / "effects.png")
 
@@ -257,6 +257,47 @@ def emblem_stones():
         core = [at(0.14, -0.25 + i / 5) for i in range(5)]
         d.polygon(core, fill=160)
         d.line(core + [core[0]], fill=255, width=round(1.2 * SCALE), joint="curve")
+
+    return emblem(shapes)
+
+
+def emblem_marisa():
+    """A faceted five-pointed star with orbiting little stars, for Marisa."""
+    def star_points(at, cx, cy, outer_r, inner_r, turn_offset, c):
+        pts = []
+        for i in range(10):
+            turn = turn_offset + i / 10
+            r = outer_r if (i % 2 == 0) else inner_r
+            a = turn * math.tau
+            pts.append((cx + math.cos(a) * r * c, cy + math.sin(a) * r * c))
+        return pts
+
+    def shapes(d, at, circle):
+        c = 64 * SCALE
+        circle(d, 0.94, 1.3, 190)
+        circle(d, 0.87, 0.8, 130)
+        # Main large five-pointed star.
+        outer = star_points(at, c, c, 0.80, 0.34, -0.25, c)
+        d.polygon(outer, fill=100)
+        # Bright alternating facets radiating from the center.
+        for i in range(5):
+            tip = outer[i * 2]
+            right = outer[i * 2 + 1]
+            left = outer[(i * 2 - 1) % 10]
+            d.polygon([(c, c), tip, right], fill=205)
+            d.polygon([(c, c), left, tip], fill=135)
+        d.line(outer + [outer[0]], fill=255, width=round(1.8 * SCALE), joint="curve")
+        # Inner core pentagon ring.
+        circle(d, 0.22, 0, 240)
+        circle(d, 0.14, 0, 90)
+        circle(d, 0.14, 1.2, 255)
+        # Five smaller orbiting stars sitting in the outer gaps.
+        for i in range(5):
+            turn = -0.15 + i / 5
+            sx, sy = at(0.68, turn)
+            mini = star_points(at, sx, sy, 0.17, 0.07, turn, c)
+            d.polygon(mini, fill=230)
+            d.line(mini + [mini[0]], fill=255, width=round(1.1 * SCALE), joint="curve")
 
     return emblem(shapes)
 

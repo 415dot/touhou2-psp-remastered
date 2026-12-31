@@ -33,7 +33,7 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 13;
+constexpr int BUILD = 14;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
 constexpr unsigned int RED = 0xFF4040FF;
@@ -190,7 +190,8 @@ uint8_t stage_keys(World &world, uint32_t) {
 		world.player.invincible_frames = 5;
 	}
 	const bool boss = (world.boss_active || world.midboss_active);
-	const int target = (boss ? (world.boss.x + 16) : (208 + sin256(frames / 2) / 2));
+	const int offset = (((world.data.number == 3) && world.boss_active) ? 32 : 16);
+	const int target = (boss ? (world.boss.x + offset) : (208 + sin256(frames / 2) / 2));
 	const int x = world.player.left;
 	return (
 		KEY_SHOT | ((x < (target - 4)) ? KEY_RIGHT : 0) |

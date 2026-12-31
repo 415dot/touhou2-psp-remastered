@@ -160,13 +160,13 @@ void World::bullet_move_specially(Bullet &bullet) {
 	constexpr int BOUNCE_MARGIN = 8;
 	const int left = to_pixel(bullet.x);
 	const int top = to_pixel(bullet.y);
-	const auto towards = [](int from, int to) {
-		return (((from < to) - (from > to)) * CHASE_SPEED);
+	const auto towards = [](int from, int to, int step) {
+		return (((from < to) - (from > to)) * step);
 	};
 	switch (bullet.motion) {
 	case MOTION_CHASE:
-		bullet.vx += towards(left, (player.center_x() - (BULLET_SIZE / 2)));
-		bullet.vy += towards(top, (player.center_y() - 16));
+		bullet.vx += towards(left, (player.center_x() - (BULLET_SIZE / 2)), CHASE_SPEED);
+		bullet.vy += towards(top, (player.center_y() - 16), CHASE_SPEED);
 		break;
 	case MOTION_DECELERATE_TURN:
 		if (stage_frame & 7) {
@@ -190,6 +190,35 @@ void World::bullet_move_specially(Bullet &bullet) {
 		break;
 	case MOTION_GRAVITY:
 		bullet.vy += bullet_gravity_speed;
+		break;
+	case MOTION_DRIFT_ANGLE_AND_SPEED:
+		bullet.angle = uint8_t(bullet.angle + bullet_drift_angle);
+		bullet.speed = uint8_t(bullet.speed + bullet_drift_speed);
+		{
+			const Vector v = polar(bullet.angle, bullet.speed);
+			bullet.vx = v.x;
+			bullet.vy = v.y;
+		}
+		bullet.turns++;
+		if (bullet.turns > bullet_drift_frames) {
+			bullet.motion = 0;
+		}
+		break;
+	case MOTION_DRIFT_ANGLE_CHASE:
+		bullet.angle = uint8_t(bullet.angle + bullet_drift_angle);
+		{
+			const Vector v = polar(bullet.angle, bullet.speed);
+			bullet.vx = v.x;
+			bullet.vy = v.y;
+		}
+		bullet.vx += towards(
+			left, (player.center_x() - (BULLET_SIZE / 2)), bullet_drift_speed
+		);
+		bullet.vy += towards(top, (player.center_y() - 16), bullet_drift_speed);
+		bullet.turns++;
+		if (bullet.turns > bullet_drift_frames) {
+			bullet.motion = 0;
+		}
 		break;
 	case MOTION_BOUNCE:
 		if (

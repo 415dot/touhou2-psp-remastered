@@ -5,9 +5,10 @@
 // What all midbosses and bosses share.
 
 const StageRules STAGE_RULES[STAGES] = {
-	{ 0x74, 300, 2260, { 700, 1400 } }, // midboss, Rika
-	{ 0x50, 380, 2400, { 700, 1500 } }, // midboss, Meira
-	{ 0x67, 280, 930, { 500, 0 } }, // midbosses, Five Magic Stones
+	{ 0x74, 300, 2260, { 700, 1400 }, 1, 4 }, // midboss, Rika
+	{ 0x50, 380, 2400, { 700, 1500 }, 1, 4 }, // midboss, Meira
+	{ 0x67, 280, 930, { 500, 0 }, 1, 4 }, // midbosses, Five Magic Stones
+	{ 0x3B0, 400, 900, { 0, 0 }, 2, 1 }, // midboss, Marisa
 };
 
 float World::boss_health() const {
@@ -25,6 +26,7 @@ void World::midboss_update() {
 	case 0: stage1_midboss_update(); break;
 	case 1: stage2_midboss_update(); break;
 	case 2: stage3_midboss_update(); break;
+	case 3: stage4_midboss_update(); break;
 	}
 }
 
@@ -33,6 +35,7 @@ void World::boss_start() {
 	case 0: rika_start(); break;
 	case 1: meira_start(); break;
 	case 2: stones_start(); break;
+	case 3: marisa_start(); break;
 	}
 }
 
@@ -41,6 +44,7 @@ bool World::boss_update() {
 	case 0: return rika_update();
 	case 1: return meira_update();
 	case 2: return stones_update();
+	case 3: return marisa_update();
 	}
 	return true;
 }
@@ -105,6 +109,17 @@ void World::boss_draw_emblem(int center_x, int center_y) {
 		draw.light(
 			EFFECT_CRYSTALS, center_x, center_y, size, size,
 			rgba(0x88D0FF, int(160 * strength)), turn
+		);
+		break;
+	case 3:
+		// A faceted star and orbiting little stars for Marisa.
+		draw.tint(
+			EFFECT_STARS, center_x, center_y, size, size,
+			rgba(0xA02070, int(210 * strength)), turn
+		);
+		draw.light(
+			EFFECT_STARS, center_x, center_y, size, size,
+			rgba(0xFFD060, int(170 * strength)), turn
 		);
 		break;
 	}

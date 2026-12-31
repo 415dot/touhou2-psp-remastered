@@ -152,7 +152,7 @@ int World::hits(int left, int top, int w, int h) {
 		sparks_add(x, y, 30, 1, false);
 		effects.shot_hit((x + 8), (y + 8));
 	}
-	if (bomb.active && !(stage_frame & 1)) {
+	if (bomb.active && !(stage_frame & bomb_hit_mask)) {
 		damage++;
 	}
 	score_delta += damage;

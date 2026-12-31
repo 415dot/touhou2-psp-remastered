@@ -298,10 +298,12 @@ bool StageView::init() {
 	faces = data_file::sheet("faces");
 	small = data_file::sheet("small");
 	bomb_picture = data_file::sheet("bomb.picture");
+	mima_seal = data_file::sheet("mima");
+	marisa = data_file::sheet("marisa");
+	orbs = data_file::sheet("orbs");
 	return (
 		sprites[0].sheet && sprites[1].sheet && sprites[2].sheet && faces && (faces->count == 256) && small &&
-		(small->count == SMALL_COUNT) &&
-		bomb_picture && set_stage(0)
+		(small->count == SMALL_COUNT) && bomb_picture && mima_seal && marisa && orbs && set_stage(0)
 	);
 }
 
@@ -311,18 +313,43 @@ bool StageView::set_stage(int number) {
 		std::snprintf(name, sizeof(name), "stage%d.%s", number, part);
 		return data_file::sheet(name);
 	};
-	const data_file::Sheet *enemy = sheet("enemy");
-	const data_file::Sheet *midboss = sheet("midboss");
-	const data_file::Sheet *boss = sheet("boss");
+	stage_enemy = sheet("enemy");
+	stage_midboss = sheet("midboss");
+	stage_boss = sheet("boss");
 	tiles = sheet("tiles");
-	if (!enemy || !midboss || !boss || !tiles) {
+	if (!stage_enemy || !stage_midboss || !stage_boss || !tiles) {
 		return false;
 	}
+	loaded_bank = SpriteBank::STAGE;
 	// The original loads these files one after the other.
-	sprites[3] = { 128, enemy };
-	sprites[4] = { (128 + enemy->count), midboss };
-	sprites[5] = { (128 + enemy->count + midboss->count), boss };
+	sprites[3] = { 128, stage_enemy };
+	sprites[4] = { (128 + stage_enemy->count), stage_midboss };
+	sprites[5] = { (128 + stage_enemy->count + stage_midboss->count), stage_boss };
 	return true;
+}
+
+void StageView::apply_bank(SpriteBank bank) {
+	if (bank == loaded_bank) {
+		return;
+	}
+	loaded_bank = bank;
+	switch (bank) {
+	case SpriteBank::STAGE:
+		sprites[3] = { 128, stage_enemy };
+		sprites[4] = { (128 + stage_enemy->count), stage_midboss };
+		sprites[5] = { (128 + stage_enemy->count + stage_midboss->count), stage_boss };
+		break;
+	case SpriteBank::MIMA_SEAL:
+		sprites[3] = { 128, mima_seal };
+		sprites[4] = {};
+		sprites[5] = {};
+		break;
+	case SpriteBank::MARISA:
+		sprites[3] = { 128, marisa };
+		sprites[4] = { (128 + marisa->count), orbs };
+		sprites[5] = {};
+		break;
+	}
 }
 
 const StageView::SpriteSheet *StageView::sheet_of(int sprite) const {
@@ -372,6 +399,22 @@ void StageView::draw_tiles(const World &world) const {
 	}
 	use_sheet(*tiles, OPAQUE_COLORS);
 	draw_cells(vertices, count);
+	if (world.data.number == 3) {
+		// Fixed 6x6 eclipse backdrop behind the action in Stage 4.
+		auto *ev = cell_vertices(36);
+		int ec = 0;
+		for (int row = 0; row < 6; row++) {
+			for (int col = 0; col < 6; col++) {
+				set_cell(
+					&ev[ec * 2], *tiles, ((row * 16) + col),
+					(176 + (col * TILE_SIZE)), (152 + (row * TILE_SIZE))
+				);
+				ec++;
+			}
+		}
+		use_sheet(*tiles, SPRITE_COLORS);
+		draw_cells(ev, ec);
+	}
 }
 
 void StageView::draw_commands(const World &world, float rest) const {
@@ -381,6 +424,7 @@ void StageView::draw_commands(const World &world, float rest) const {
 	static constexpr uint8_t FACES[][2] = {
 		{ 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 0, 1 }, { 1, 1 },
 		{ 3, 1 }, { 0, 2 }, { 1, 2 }, { 2, 1 }, { 4, 1 }, { 2, 2 }, { 2, 3 },
+		{ 3, 2 }, { 4, 2 }, { 0, 3 }, { 1, 3 },
 	};
 
 	const DrawCommand *const end = world.draw.end();
@@ -532,18 +576,21 @@ void StageView::draw_fade(const World &world) const {
 void StageView::draw(
 	const World &world, void *screen_buffer, float passed, bool shaking
 ) {
+	apply_bank(world.sprite_bank);
 	update_palettes(world.palette);
 	set_target(
 		reinterpret_cast<void *>(PLAYFIELD_BUFFER), PLAYFIELD_W, PLAYFIELD_H
 	);
-	sceGuClearColor(palettes[OPAQUE_COLORS].colors[0]);
+	sceGuClearColor(world.hide_tiles ? 0xFF000000 : palettes[OPAQUE_COLORS].colors[0]);
 	sceGuClear(GU_COLOR_BUFFER_BIT);
 	sceGuEnable(GU_TEXTURE_2D);
 	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
 	sceGuTexFilter(GU_NEAREST, GU_NEAREST);
 	sceGuEnable(GU_ALPHA_TEST);
 	sceGuAlphaFunc(GU_GREATER, 0, 0xFF);
-	draw_tiles(world);
+	if (!world.hide_tiles) {
+		draw_tiles(world);
+	}
 	draw_commands(world, (1 - passed));
 	draw_fade(world);
 	sceGuDisable(GU_ALPHA_TEST);

@@ -172,7 +172,8 @@ void hud::draw_messages(const World &world) {
 			const char *speaker = world.dialogue_speaker();
 			paint::text(FONT_SMALL, 50, 226, paint::YELLOW, speaker);
 			for (int line = 0; line < 2; line++) {
-				const char *words = text.dialogue[world.dialogue.box][line];
+				char words[sizeof(text.title)];
+				world.dialogue_line(line, words, sizeof(words));
 				if (words[0] == StageText::INTRODUCTION) {
 					// "Old Turtle of Wisdom", next to the name.
 					paint::text(

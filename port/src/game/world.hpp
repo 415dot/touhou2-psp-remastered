@@ -65,6 +65,9 @@ enum SpriteNumber {
 	SPRITE_MEIRA = 141,
 	SPRITE_MIDBOSS_3 = 144,
 	SPRITE_STONES = 148,
+	SPRITE_MIDBOSS_4 = 148,
+	SPRITE_MARISA = 128,
+	SPRITE_MARISA_ORB = 138,
 };
 
 enum SoundNumber {
@@ -77,6 +80,7 @@ enum SoundNumber {
 	SOUND_EXTEND = 8,
 	SOUND_BOMB = 9, // also when a boss gathers strength
 	SOUND_SLASH = 10,
+	SOUND_SHIELD = 11,
 	SOUND_ITEM = 13,
 	SOUND_BOSS_EXPLOSION = 14,
 	SOUND_BOMB_PARTICLES = 15,
@@ -173,7 +177,10 @@ enum BulletGroup : uint8_t {
 	MOTION_CHASE = 0x80, // accelerates towards the player
 	MOTION_DECELERATE_TURN = 0x82, // slows to a stop, then aims at the player
 	MOTION_GRAVITY = 0x83, // pulled down each frame; ignores difficulty tuning
+	MOTION_DRIFT_ANGLE_AND_SPEED = 0x84,
+	MOTION_DRIFT_ANGLE_CHASE = 0x85,
 	MOTION_BOUNCE = 0x87, // off all four edges
+	MOTION_1 = 0xFF, // single straight 16x16 bullet
 };
 
 struct Spark {
@@ -337,9 +344,77 @@ struct StageRules {
 	int midboss_hp;
 	int boss_hp;
 	int boss_attack_changes[2]; // damage
+	int scroll_speed; // lines per scroll step
+	int scroll_interval; // frames per scroll step
 };
-constexpr int STAGES = 3;
+constexpr int STAGES = 4;
 extern const StageRules STAGE_RULES[STAGES];
+
+enum class SpriteBank : uint8_t { STAGE, MIMA_SEAL, MARISA };
+
+struct Midboss4 {
+	int phase = 0; // 0 = fly-in, 1 = fight
+	int dir = 0; // 0 before first encounter, +1 right, -1 left
+	int attack = 0;
+	int passes = 0;
+	int kill_frame = 0;
+	bool active_flag = false;
+};
+
+struct MarisaOrb {
+	int state = 2; // 0 = alive, 1 = exploding, 2 = gone
+	int x = 0, y = 0;
+	int x_before = 0, y_before = 0;
+	int radius = 0;
+	int angular_speed = 0;
+	uint8_t angle = 0;
+	uint8_t shoot_offset = 0;
+	int damage = 0;
+	bool hit = false;
+	int kill_frame = 0;
+	int ring_frame = 0;
+};
+
+struct MarisaStar {
+	uint8_t state = 0; // 0 = free, 1 = active, 2 = removing
+	uint8_t angle = 0;
+	uint8_t speed = 0;
+	uint8_t length = 0;
+	int16_t x = 0, y = 0;
+};
+
+struct Marisa {
+	int phase = 0;
+	int attack = 0;
+	int cycles = 0;
+	int rand_count = 0;
+	int sub_step = 0;
+	bool first_attack = true;
+	uint8_t vulnerable = 0;
+	int orb_state_sum = 8;
+	uint8_t sweep_angle = 0;
+	uint8_t star_angle = 0;
+	uint8_t spiral_angle = 0;
+	uint8_t ring_angle = 0;
+	uint8_t rain_count = 0;
+	uint8_t sweep_dir = 0;
+	int drift_sign_1 = 2;
+	int drift_sign_2 = 1;
+	int move_dx = 0, move_dy = 0;
+	int orbit_dir = 1;
+	int orbit_cx = 0, orbit_cy = 0;
+	uint8_t orbit_angle = 0;
+	int star_color_idx = 0;
+	int star_color = 9;
+	int star_speed_step = 4;
+	int star_init_speed = 24;
+	int star_stage_len = 24;
+	int star_angle_drift = 0;
+	uint8_t spread_a = 0, spread_b = 0, rain_group = 0, rain_count_max = 0;
+	int explode_frame = 0;
+	MarisaOrb orbs[4] = {};
+	MarisaStar stars[30] = {};
+};
 
 enum class Phase : uint8_t {
 	ENTERING, PLAYING, DIALOGUE, BONUS, LEAVING, FINISHED, GAME_OVER
@@ -347,7 +422,7 @@ enum class Phase : uint8_t {
 
 struct Dialogue {
 	enum class Part : uint8_t {
-		SLIDE_IN, TYPE, RELEASE, PRESS, BOSS_APPEARS, SLIDE_OUT
+		SLIDE_IN, TYPE, RELEASE, PRESS, MIMA_APPEARS, BOSS_APPEARS, SLIDE_OUT
 	};
 
 	Part part = Part::SLIDE_IN;
@@ -360,10 +435,13 @@ struct Dialogue {
 	int scene_commands = 0;
 	int text_length[2] = {};
 	int appear_frame = 0;
+	int mima_frame = 0;
 
 	bool text_shown() const {
-		return ((part != Part::SLIDE_IN) && (part != Part::SLIDE_OUT) &&
-			(part != Part::BOSS_APPEARS));
+		return (
+			(part != Part::SLIDE_IN) && (part != Part::SLIDE_OUT) &&
+			(part != Part::MIMA_APPEARS) && (part != Part::BOSS_APPEARS)
+		);
 	}
 };
 
@@ -408,6 +486,9 @@ struct World {
 	uint8_t tiles[TILE_ROWS][TILES_X] = {};
 	int progress = 0;
 	bool progress_changed = false;
+	int midboss_progress = 0;
+	bool hide_tiles = false;
+	SpriteBank sprite_bank = SpriteBank::STAGE;
 
 	uint32_t stage_frame = 0;
 	int slowdown = 1; // screen refreshes per frame
@@ -429,7 +510,11 @@ struct World {
 	uint8_t bullet_slow_cycle = 0;
 	uint8_t bullet_stack = 0;
 	int bullet_gravity_speed = 1;
+	int bullet_drift_angle = 0;
+	int bullet_drift_speed = 64;
+	int bullet_drift_frames = 0;
 	int bullet_turns_max = 1; // bullets that bounce do it once more than this
+	int bomb_hit_mask = 1;
 	Spark sparks[64] = {};
 	uint8_t spark_next = 0;
 	int spark_accel_x = 0;
@@ -453,6 +538,8 @@ struct World {
 	Meira meira;
 	Midboss3 midboss3;
 	Stones stones;
+	Midboss4 midboss4;
+	Marisa marisa;
 	bool midboss_active = false;
 	bool boss_active = false;
 	bool boss_cleared = false;
@@ -621,10 +708,39 @@ struct World {
 	void stones_attack_dual_spiral();
 	void stones_attack_laser_barrage();
 
+	// stage4_midboss.cpp, stage4_marisa.cpp
+	void stage4_midboss_update();
+	void stage4_midboss_explode();
+	void marisa_start();
+	bool marisa_update();
+	void marisa_check_hits();
+	void marisa_check_orbs();
+	void marisa_draw();
+	void marisa_draw_orbs();
+	bool marisa_explode();
+	void marisa_orb_explode(int i);
+	void marisa_orbs_orbit();
+	void marisa_stars_add(int x, int y, uint8_t angle);
+	void marisa_stars_update();
+	void marisa_drift_move();
+	void marisa_wand_anim();
+	void marisa_wand_anim_at(int start);
+	void marisa_attack_spiral_stream();
+	void marisa_attack_aimed_spreads();
+	void marisa_attack_drift_stars();
+	void marisa_attack_summon_orbs();
+	void marisa_attack_pendulum();
+	void marisa_attack_orb_ring_pulse();
+	void marisa_attack_orb_fan_burst();
+	void marisa_attack_orb_spirals();
+	void marisa_attack_star_rain();
+	void marisa_attack_orb_wave();
+
 	// dialogue.cpp
 	void dialogue_start(bool after_boss);
 	bool dialogue_update(uint8_t keys); // returns true at its end
 	int dialogue_face() const;
 	const char *dialogue_speaker() const;
+	void dialogue_line(int line, char *out, int size) const;
 	void bonus_start();
 };

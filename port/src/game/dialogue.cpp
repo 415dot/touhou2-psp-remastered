@@ -1,3 +1,5 @@
+#include <cstdio>
+
 #include "world.hpp"
 
 namespace {
@@ -12,7 +14,8 @@ constexpr int CHARACTERS_END = ((2 * LINE_LENGTH) + 8);
 // In the order of StageView's table.
 enum Face : uint8_t {
 	NEUTRAL, HUSHED, ANGRY, JOY, FROWN, FALL, CRY, SWEAT, GENJII, RIKA, QUESTION,
-	FLIRTY, MEIRA, MEIRA_SWEAT
+	FLIRTY, MEIRA, MEIRA_SWEAT, MIMA_SMILE, MIMA_FROWN, MARISA_SMILE,
+	MARISA_FROWN
 };
 
 constexpr Face STAGE_1_FACES[] = {
@@ -35,6 +38,23 @@ constexpr Face STAGE_3_FACES[] = {
 
 	FROWN, GENJII, FROWN,
 };
+constexpr Face STAGE_4_FACES[] = {
+	// Pre-boss intro (0..7)
+	SWEAT, GENJII, GENJII, SWEAT, GENJII, SWEAT, GENJII, SWEAT,
+	// Mima (8..23)
+	MIMA_SMILE, ANGRY, GENJII, FROWN, ANGRY, ANGRY, MIMA_SMILE, MIMA_SMILE,
+	FROWN, GENJII, ANGRY, ANGRY, MIMA_SMILE, MIMA_SMILE, MIMA_SMILE, MIMA_SMILE,
+	// Marisa (24..34)
+	SWEAT, MARISA_SMILE, ANGRY, MARISA_SMILE, MARISA_SMILE, MARISA_SMILE, ANGRY,
+	MARISA_SMILE, GENJII, NEUTRAL, GENJII,
+	// Post-boss generic (35..38)
+	MARISA_FROWN, NEUTRAL, GENJII, NEUTRAL,
+	// Post-boss continued (39..46)
+	GENJII, QUESTION, MARISA_SMILE, MARISA_SMILE, FROWN, GENJII, SWEAT,
+	MARISA_SMILE,
+	// Post-boss not continued (47..51)
+	GENJII, GENJII, SWEAT, GENJII, SWEAT,
+};
 
 struct Script {
 	const Face *faces;
@@ -51,6 +71,7 @@ constexpr Script SCRIPTS[STAGES] = {
 	{ STAGE_1_FACES, 16, boxes(STAGE_1_FACES), 0, 0, 0, 0 },
 	{ STAGE_2_FACES, 24, boxes(STAGE_2_FACES), 2, 192, 48, SPRITE_MEIRA },
 	{ STAGE_3_FACES, 8, boxes(STAGE_3_FACES), -1, 0, 0, 0 },
+	{ STAGE_4_FACES, 35, boxes(STAGE_4_FACES), 24, 176, 64, SPRITE_MARISA },
 };
 
 // The screen turns white and back.
@@ -68,8 +89,20 @@ const char *World::dialogue_speaker() const {
 	case RIKA: return "Rika";
 	case MEIRA:
 	case MEIRA_SWEAT: return "Meira";
+	case MIMA_SMILE:
+	case MIMA_FROWN: return "Mima";
+	case MARISA_SMILE:
+	case MARISA_FROWN: return "Marisa";
 	default: return "Reimu";
 	}
+}
+
+void World::dialogue_line(int line, char *out, int size) const {
+	if ((data.number == 3) && (dialogue.box == 42) && (line == 0)) {
+		std::snprintf(out, size, "%d times already!!", continues_used);
+		return;
+	}
+	std::snprintf(out, size, "%s", data.text->dialogue[dialogue.box][line]);
 }
 
 void World::dialogue_start(bool after_boss) {
@@ -90,6 +123,16 @@ void World::dialogue_start(bool after_boss) {
 	dialogue.characters = CHARACTERS_START;
 	dialogue.loops = 0;
 	dialogue.text_length[0] = dialogue.text_length[1] = 0;
+	if (data.number == 3) {
+		if (!after_boss) {
+			hide_tiles = true;
+			draw.truncate(0);
+			sprite_bank = SpriteBank::MIMA_SEAL;
+		} else {
+			dialogue.box = 35;
+			dialogue.sequence_end = (continues_used ? 47 : 52);
+		}
+	}
 	// Everything outside the box stays as it was in the last frame.
 	dialogue.scene_commands = draw.count();
 }
@@ -132,23 +175,64 @@ bool World::dialogue_update(uint8_t keys) {
 			d.characters = CHARACTERS_START;
 			d.loops = 0;
 			d.box++;
-			if (d.box == SCRIPTS[data.number].appears_at) {
+			if ((data.number == 3) && !d.after_boss && (d.box == 8)) {
+				d.mima_frame = 0;
+				d.part = Dialogue::Part::MIMA_APPEARS;
+			} else if (d.box == SCRIPTS[data.number].appears_at) {
 				d.appear_frame = 0;
 				d.part = Dialogue::Part::BOSS_APPEARS;
-			} else if (d.box < d.sequence_end) {
-				d.part = Dialogue::Part::TYPE;
 			} else {
-				d.box--;
-				d.part = Dialogue::Part::SLIDE_OUT;
+				if ((data.number == 3) && d.after_boss && (d.box == 39) && !continues_used) {
+					d.box = 47;
+				}
+				if (d.box < d.sequence_end) {
+					d.part = Dialogue::Part::TYPE;
+				} else {
+					d.box--;
+					d.part = Dialogue::Part::SLIDE_OUT;
+				}
 			}
 		}
 		break;
+	case Dialogue::Part::MIMA_APPEARS: {
+		const int n = ++d.mima_frame;
+		if (n == 1) {
+			sounds.play(SOUND_BOMB);
+		}
+		if (n == 150) {
+			draw.truncate(0);
+			for (int row = 0; row < 8; row++) {
+				for (int col = 0; col < 8; col++) {
+					draw.sprite(
+						(96 + (col * 32)), (row * 32), (128 + (row * 8) + col)
+					);
+				}
+			}
+			d.scene_commands = draw.count();
+		} else if (n < 150) {
+			palette.tone = (Palette::TONE_NORMAL + (((n - 1) / 3) * 2));
+		} else if (n < 180) {
+			palette.tone = (200 - (((n - 150) * 10) / 3));
+		} else {
+			palette.tone = Palette::TONE_NORMAL;
+			d.part = Dialogue::Part::TYPE;
+		}
+		break;
+	}
 	case Dialogue::Part::BOSS_APPEARS: {
 		const int n = ++d.appear_frame;
 		if (n == APPEAR_HALF_FRAMES) {
 			const Script &script = SCRIPTS[data.number];
-			draw.truncate(d.scene_commands);
-			draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
+			if (data.number == 3) {
+				sprite_bank = SpriteBank::MARISA;
+				draw.truncate(0);
+				draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
+				draw.sprite((script.boss_x + 48), script.boss_y, (script.boss_sprite + 1));
+				sounds.play(SOUND_SLASH);
+			} else {
+				draw.truncate(d.scene_commands);
+				draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
+			}
 			d.scene_commands = draw.count();
 			music = Music::BOSS;
 		}
@@ -170,6 +254,21 @@ bool World::dialogue_update(uint8_t keys) {
 	}
 
 	draw.truncate(d.scene_commands);
+	if ((d.part == Dialogue::Part::MIMA_APPEARS) && (d.mima_frame < 150)) {
+		const int radius = (151 - d.mima_frame);
+		draw.light(
+			EFFECT_GLOW, 224, 144, (radius * 2.2f), (radius * 2.2f),
+			rgba(0x9070FF, 190)
+		);
+		draw.light(
+			EFFECT_RING, 224, 144, float((radius % 50) * 8), float((radius % 50) * 8),
+			rgba(0xB898FF, 200)
+		);
+		draw.light(
+			EFFECT_RING, 224, 144, float((radius % 30) * 14), float((radius % 30) * 14),
+			rgba(0xFFFFFF, 210)
+		);
+	}
 	// She may have been blinking in the last frame.
 	draw.sprite(player.left, player.top, SPRITE_PLAYER);
 	constexpr uint32_t EDGE = 0xD682EC;

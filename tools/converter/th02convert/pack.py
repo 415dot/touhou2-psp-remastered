@@ -50,7 +50,7 @@ from . import ConvertError
 from .images import MAP_SECTIONS, Picture, sheet
 
 MAGIC = b"TH02PACK"
-VERSION = 7
+VERSION = 8
 ALIGNMENT = 64
 SCREEN_W, SCREEN_H = 640, 400
 PIECE_W = 352
@@ -102,12 +102,19 @@ def picture_entry(picture, palette):
 
 def sheet_entry(cells):
     width, height = cells[0].width, cells[0].height
-    if SHEET_W % width or height % 8:
+    if width > SHEET_W or height % 8:
         raise ConvertError("These sprites do not fit a PSP texture sheet.")
     columns = SHEET_W // width
+    grid = sheet(cells, columns)
+    if grid.width < SHEET_W:
+        padded = bytearray()
+        for y in range(grid.height):
+            row = grid.pixels[y * grid.width:(y + 1) * grid.width]
+            padded += row.ljust(SHEET_W, b"\0")
+        grid = Picture(SHEET_W, grid.height, padded, grid.palette)
     return (
         struct.pack("<4H56x", width, height, len(cells), columns)
-        + texture_4bit(sheet(cells, columns), 0, SHEET_W)
+        + texture_4bit(grid, 0, SHEET_W)
     )
 
 
