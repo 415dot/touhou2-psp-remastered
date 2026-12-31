@@ -238,8 +238,8 @@ Every boss, midboss and shot type was compared with `th02_main.asm`.
 
 ### Tested
 - New PC tests: Meira's line has no gaps, homing during play, and Mima's second form on all four difficulties.
-- Seen in PPSSPP (59.9 fps): Meira's zigzag, V and diamond, shots B and C at full power with their bombs, the Stones, both of Mima's forms, Sigma's first and laser phases, the Bad Ending (shot A), the Good Endings of shots B and C, and Verdict to High Scores.
+- Seen in PPSSPP (59.9 fps): Meira's zigzag, V and diamond, shots B and C at full power with their bombs, the Stones, both of Mima's forms, Sigma's first and laser phases, all six endings, and Verdict to High Scores.
+- The order, pictures and colours of both ending scripts match `th02/end/end.cpp`, and no line of the player's text is cut off.
 
 ### Not tested
 - A real PSP, and a side-by-side comparison with a PC-98 emulator.
-- The Bad Endings of shots B and C and the Good Ending of shot A were not seen in PPSSPP during this review.
