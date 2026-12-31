@@ -3,7 +3,7 @@
 The chip has six FM channels of four sine waves each, three square wave channels
 and a drum kit. Its drum recordings belong to Yamaha, so the drums here are made
 from sine waves and noise instead. Features that the game's music does not use
-(LFO, SSG-EG, ADPCM, stereo) are left out.
+(LFO, SSG-EG, ADPCM, stereo) are left out. sound.py adds stereo of its own.
 """
 
 import math

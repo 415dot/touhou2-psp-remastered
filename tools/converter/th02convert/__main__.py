@@ -60,7 +60,7 @@ def convert(source, output, previews=None):
         music_titles, stage_titles = main_program.titles()
         entries = {
             "title": pack.picture_entry(
-                images.read_pi(files["op2.pi"]), images.read_rgb(files["op.rgb"])
+                images.read_pi(files["op.pi"]), images.read_rgb(files["op.rgb"])
             ),
             # Named after the number of their first sprite in the original.
             "sprites0": pack.sheet_entry(images.read_bfnt(files["miko.bft"])),
@@ -70,7 +70,6 @@ def convert(source, output, previews=None):
             "font": pack.sheet_entry(images.read_bfnt(files["mikoft.bft"])),
             "faces": pack.sheet_entry(images.read_mpn(files["miko_k.mpn"])),
             "bomb.picture": pack.wide_picture_entry(images.read_pi(files["bomb1.pi"])),
-            "bomb.blocks": pack.bomb_blocks_entry(files["bombs.bft"]),
             "stage0.tiles": pack.sheet_entry(tiles),
             "stage0.spr128": pack.sheet_entry(images.read_bfnt(files["stage0.bft"])),
             "stage0.spr148": pack.sheet_entry(

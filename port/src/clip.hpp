@@ -21,15 +21,16 @@ struct Clip {
 	uint32_t rate;
 	uint32_t samples;
 	int32_t loop_start; // the sample that follows the last, or -1
+	uint32_t channels; // 1, or 2 for stereo: then left and right blocks alternate
 
 	const Block *blocks() const {
 		return reinterpret_cast<const Block *>(this + 1);
 	}
 	uint32_t block_count() const {
-		return ((samples + BLOCK_SAMPLES - 1) / BLOCK_SAMPLES);
+		return (((samples + BLOCK_SAMPLES - 1) / BLOCK_SAMPLES) * channels);
 	}
 };
-static_assert(sizeof(Clip) == 12);
+static_assert(sizeof(Clip) == 16);
 
 constexpr int STEP_COUNT = 89;
 

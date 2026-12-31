@@ -12,27 +12,25 @@ uint32_t input_read() {
 		uint32_t buttons;
 	};
 	static constexpr Step STEPS[] = {
-		{ 60, 0 },
 #if SCRIPTED_INPUT == 2
-		{ 65, PSP_CTRL_RIGHT }, // to Hard
-		{ 180, 0 },
-#endif
-		{ 185, PSP_CTRL_START },
-#if SCRIPTED_INPUT == 2
-		{ 400, 0 },
-		{ 405, PSP_CTRL_START }, // pauses
-		{ 580, 0 },
-		{ 585, PSP_CTRL_DOWN },
-		{ 760, 0 },
-		{ 765, PSP_CTRL_UP },
-		{ 800, 0 },
-		{ 805, PSP_CTRL_CROSS }, // resumes
+		// Looks at every page first, then plays on Hard.
+		{ 180, 0 }, { 185, PSP_CTRL_DOWN }, { 240, 0 }, { 245, PSP_CTRL_CROSS },
+		{ 420, 0 }, { 425, PSP_CTRL_CIRCLE }, { 480, 0 }, { 485, PSP_CTRL_DOWN },
+		{ 540, 0 }, { 545, PSP_CTRL_CROSS }, { 600, 0 }, { 605, PSP_CTRL_LEFT },
+		{ 780, 0 }, { 785, PSP_CTRL_CIRCLE }, { 840, 0 }, { 845, PSP_CTRL_UP },
+		{ 850, 0 }, { 855, PSP_CTRL_UP }, { 900, 0 }, { 905, PSP_CTRL_CROSS },
+		{ 910, 0 }, { 915, PSP_CTRL_DOWN }, { 1080, 0 }, { 1085, PSP_CTRL_CROSS },
+		{ 1400, 0 }, { 1405, PSP_CTRL_START }, // pauses
+		{ 1580, 0 }, { 1585, PSP_CTRL_DOWN }, { 1760, 0 }, { 1765, PSP_CTRL_UP },
+		{ 1800, 0 }, { 1805, PSP_CTRL_CROSS }, // resumes
+#else
+		{ 120, 0 }, { 125, PSP_CTRL_START }, { 180, 0 }, { 185, PSP_CTRL_START },
 #endif
 		{ 0xFFFFFFFF, 0 }, // the test build plays on its own from here
 	};
 	static unsigned int calls = 0;
 	calls++;
-	if ((SCRIPTED_INPUT == 2) && (calls > 1200) && ((calls % 200) < 5)) {
+	if ((SCRIPTED_INPUT == 2) && (calls > 2200) && ((calls % 200) < 5)) {
 		return PSP_CTRL_CROSS; // continues after each game over
 	}
 	for (const auto &step : STEPS) {
@@ -65,6 +63,7 @@ uint8_t input_keys(uint32_t buttons) {
 		((buttons & PSP_CTRL_LEFT) ? KEY_LEFT : 0) |
 		((buttons & PSP_CTRL_RIGHT) ? KEY_RIGHT : 0) |
 		((buttons & PSP_CTRL_CROSS) ? KEY_SHOT : 0) |
-		((buttons & PSP_CTRL_CIRCLE) ? KEY_BOMB : 0)
+		((buttons & PSP_CTRL_CIRCLE) ? KEY_BOMB : 0) |
+		((buttons & (PSP_CTRL_LTRIGGER | PSP_CTRL_RTRIGGER)) ? KEY_SLOW : 0)
 	);
 }

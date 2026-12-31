@@ -17,6 +17,7 @@ bool valid(const Clip &clip, uint32_t size) {
 	if (
 		(size < sizeof(Clip)) || (clip.rate != RATE) ||
 		(clip.samples > (1u << 28)) ||
+		((clip.channels != 1) && (clip.channels != 2)) ||
 		(size != (sizeof(Clip) + (clip.block_count() * sizeof(Block)))) ||
 		(clip.loop_start < -1) ||
 		((clip.loop_start >= 0) && (uint32_t(clip.loop_start) >= clip.samples))

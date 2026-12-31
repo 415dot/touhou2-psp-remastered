@@ -10,7 +10,7 @@ constexpr int BUFFER_SAMPLES = 512;
 constexpr int PRIORITY = 0x12; // before the game's main thread, which has 0x20
 
 int channel = -1;
-int16_t __attribute__((aligned(64))) buffers[2][BUFFER_SAMPLES];
+int16_t __attribute__((aligned(64))) buffers[2][BUFFER_SAMPLES * 2];
 
 int audio_thread(SceSize, void *) {
 	for (int buffer = 0;; buffer ^= 1) {
@@ -26,7 +26,7 @@ Mixer audio::mixer;
 
 void audio::init() {
 	channel = sceAudioChReserve(
-		PSP_AUDIO_NEXT_CHANNEL, BUFFER_SAMPLES, PSP_AUDIO_FORMAT_MONO
+		PSP_AUDIO_NEXT_CHANNEL, BUFFER_SAMPLES, PSP_AUDIO_FORMAT_STEREO
 	);
 	if (channel < 0) {
 		return;

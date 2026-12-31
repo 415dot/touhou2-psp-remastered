@@ -12,9 +12,9 @@ Goal: a native PSP port of Touhou 2, Story of Eastern Wonderland (PC-98, 1997).
 
 Status on 2026-12-31:
 
-- Stage 1 can be played to the end with music and sound (`../port/README.md`).
+- Stage 1 of the modern version can be played to the end (`../port/README.md`).
 - The converter makes everything it needs from the player's game (`../tools/converter/README.md`).
 - It runs in PPSSPP. It has not been run on a real PSP, or compared with the original in an emulator.
-- Next: a test on the real PSP, a comparison with the original, then saved high scores, shot types B and C, and Stage 2.
+- Next: a test on the real PSP, a comparison with the original, then shot types B and C, and Stage 2.
 
 Larger decisions are in `adr/`, and agreed terms are in `../GLOSSARY.md`.

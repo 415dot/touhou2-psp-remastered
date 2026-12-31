@@ -6,6 +6,7 @@
 #include <pspgu.h>
 #include <pspkernel.h>
 
+#include "assets.hpp"
 #include "layout.hpp"
 
 namespace {
@@ -50,8 +51,8 @@ struct __attribute__((aligned(64))) HardwarePalette {
 constexpr int OPAQUE_COLORS = 0;
 constexpr int SPRITE_COLORS = 1;
 constexpr int SOLID_COLORS = 2;
-constexpr int SOLID_BLACK = (SOLID_COLORS + 16);
-HardwarePalette palettes[SOLID_BLACK + 1];
+constexpr int BOMB_COLORS = (SOLID_COLORS + 16); // without its background
+HardwarePalette palettes[BOMB_COLORS + 1];
 
 void set_target(void *buffer, int w, int h) {
 	sceGuDrawBufferList(GU_PSM_8888, buffer, BUFFER_W);
@@ -97,7 +98,92 @@ void draw_cells(const PixelVertex *vertices, int cells) {
 	sceGuDrawArray(GU_SPRITES, PIXEL_FORMAT, (cells * 2), nullptr, vertices);
 }
 
-void draw_scaled_playfield(int shake) {
+// Everything in one go. Vertices are 16 bytes, six for each picture.
+struct EffectVertex {
+	short u, v;
+	unsigned int color;
+	short x, y, z;
+	short padding;
+};
+
+// Moves back by the part of the frame that has not passed yet.
+int between(int distance, float rest) {
+	const float subpixels = (distance * rest);
+	return int((subpixels + ((subpixels < 0) ? -8 : 8)) / SUBPIXELS);
+}
+
+void draw_effects(const DrawCommand *command, int count, float rest) {
+	auto *v = static_cast<EffectVertex *>(
+		sceGuGetMemory(count * 6 * sizeof(EffectVertex))
+	);
+	auto *at = v;
+	for (int i = 0; i < count; i++) {
+		const DrawCommand &c = command[i];
+		const assets::Rect &r = assets::EFFECT_RECTS[c.value];
+		const float x = ((c.x - (c.dx * rest)) / SUBPIXELS - PLAYFIELD_LEFT);
+		const float y = ((c.y - (c.dy * rest)) / SUBPIXELS - PLAYFIELD_TOP);
+		const float half_w = (c.w / (2.0f * SUBPIXELS));
+		const float half_h = (c.h / (2.0f * SUBPIXELS));
+		float cos = 1;
+		float sin = 0;
+		if (c.angle) {
+			const float angle = (c.angle * (6.2831853f / 65536));
+			cos = __builtin_cosf(angle);
+			sin = __builtin_sinf(angle);
+		}
+		EffectVertex corners[4];
+		for (int corner = 0; corner < 4; corner++) {
+			const bool right = (corner & 1);
+			const bool bottom = (corner & 2);
+			const float dx = (right ? half_w : -half_w);
+			const float dy = (bottom ? half_h : -half_h);
+			corners[corner] = {
+				short(r.u + (right ? r.w : 0)), short(r.v + (bottom ? r.h : 0)), c.rgba,
+				short(__builtin_floorf(x + (dx * cos) - (dy * sin) + 0.5f)),
+				short(__builtin_floorf(y + (dx * sin) + (dy * cos) + 0.5f)), 0, 0
+			};
+		}
+		at[0] = corners[0];
+		at[1] = corners[1];
+		at[2] = corners[2];
+		at[3] = corners[2];
+		at[4] = corners[1];
+		at[5] = corners[3];
+		at += 6;
+	}
+	const bool light = (command->kind == DrawCommand::LIGHT);
+	sceGuEnable(GU_BLEND);
+	if (light) {
+		sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_FIX, 0, 0xFFFFFF);
+	} else {
+		sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+	}
+	assets::use_effects();
+	sceGuDrawArray(
+		GU_TRIANGLES,
+		(GU_TEXTURE_16BIT | GU_COLOR_8888 | GU_VERTEX_16BIT | GU_TRANSFORM_2D),
+		(count * 6), nullptr, v
+	);
+	sceGuDisable(GU_BLEND);
+	sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+	sceGuTexFilter(GU_NEAREST, GU_NEAREST);
+}
+
+void draw_veil(int left, int top, int w, int h, unsigned int color) {
+	struct BoxVertex { short x, y, z; };
+	auto *v = static_cast<BoxVertex *>(sceGuGetMemory(2 * sizeof(BoxVertex)));
+	v[0] = { short(left), short(top), 0 };
+	v[1] = { short(left + w), short(top + h), 0 };
+	sceGuDisable(GU_TEXTURE_2D);
+	sceGuEnable(GU_BLEND);
+	sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+	sceGuColor(color);
+	sceGuDrawArray(GU_SPRITES, (GU_VERTEX_16BIT | GU_TRANSFORM_2D), 2, nullptr, v);
+	sceGuDisable(GU_BLEND);
+	sceGuEnable(GU_TEXTURE_2D);
+}
+
+void draw_scaled_playfield(float shake_x, float shake_y) {
 	// Narrow strips suit the texture cache better than one wide rectangle.
 	constexpr int STRIP_W = 64;
 	constexpr int STRIPS = (PLAYFIELD_W / STRIP_W);
@@ -107,10 +193,12 @@ void draw_scaled_playfield(int shake) {
 	for (int i = 0; i < STRIPS; i++) {
 		const float left = (i * STRIP_W);
 		const float right = (left + STRIP_W);
-		v[(i * 2) + 0] = { left, 0, ((left - shake) * layout::SCALE), 0, 0 };
+		v[(i * 2) + 0] = {
+			left, 0, ((left * layout::SCALE) + shake_x), shake_y, 0
+		};
 		v[(i * 2) + 1] = {
-			right, PLAYFIELD_H, ((right - shake) * layout::SCALE),
-			layout::SCREEN_H, 0
+			right, PLAYFIELD_H, ((right * layout::SCALE) + shake_x),
+			(layout::SCREEN_H + shake_y), 0
 		};
 	}
 	sceGuTexSync();
@@ -139,7 +227,6 @@ bool StageView::init() {
 	tiles = data_file::sheet("stage0.tiles");
 	faces = data_file::sheet("faces");
 	small = data_file::sheet("small");
-	font = data_file::sheet("font");
 	bomb_picture = data_file::sheet("bomb.picture");
 	for (const auto &s : sprites) {
 		if (!s.sheet) {
@@ -148,7 +235,7 @@ bool StageView::init() {
 	}
 	return (
 		tiles && faces && (faces->count == 256) && small &&
-		(small->count == SMALL_COUNT) && font && (font->count == 256) &&
+		(small->count == SMALL_COUNT) &&
 		bomb_picture
 	);
 }
@@ -171,8 +258,11 @@ void StageView::update_palettes(const Palette &palette) {
 		for (int pixel = 1; pixel < 16; pixel++) {
 			palettes[SOLID_COLORS + i].colors[pixel] = color;
 		}
-		palettes[SOLID_BLACK].colors[i] = (i ? 0xFF000000 : 0);
 	}
+	// The picture's first pixel is its background.
+	const int background = (bomb_picture->pixels()[0] & 15);
+	palettes[BOMB_COLORS] = palettes[OPAQUE_COLORS];
+	palettes[BOMB_COLORS].colors[background] = 0;
 	sceKernelDcacheWritebackRange(palettes, sizeof(palettes));
 }
 
@@ -199,7 +289,7 @@ void StageView::draw_tiles(const World &world) const {
 	draw_cells(vertices, count);
 }
 
-void StageView::draw_commands(const World &world) const {
+void StageView::draw_commands(const World &world, float rest) const {
 	constexpr int FACE_TILES = 3;
 	constexpr int FACE_ROW_IDS = 48;
 	// Column and row of each face in its picture, in the order of dialogue.cpp.
@@ -227,7 +317,7 @@ void StageView::draw_commands(const World &world) const {
 			return ((other.kind == c.kind) && (other.color == c.color));
 		};
 		const DrawCommand *group_end = (command + 1);
-		if ((c.kind <= DrawCommand::BOX)) {
+		if ((c.kind <= DrawCommand::TINT) && (c.kind != DrawCommand::VEIL)) {
 			while ((group_end < end) && similar(*group_end)) {
 				group_end++;
 			}
@@ -245,7 +335,8 @@ void StageView::draw_commands(const World &world) const {
 			for (int i = 0; i < count; i++) {
 				const DrawCommand &s = command[i];
 				set_cell(
-					&v[i * 2], *sheet->sheet, (s.value - sheet->first), s.x, s.y,
+					&v[i * 2], *sheet->sheet, (s.value - sheet->first),
+					(s.x - between(s.dx, rest)), (s.y - between(s.dy, rest)),
 					((s.kind == DrawCommand::ZOOMED) ? s.w : 1)
 				);
 			}
@@ -260,7 +351,10 @@ void StageView::draw_commands(const World &world) const {
 			auto *v = cell_vertices(count);
 			for (int i = 0; i < count; i++) {
 				const DrawCommand &s = command[i];
-				set_cell(&v[i * 2], *small, s.value, s.x, s.y);
+				set_cell(
+					&v[i * 2], *small, s.value, (s.x - between(s.dx, rest)),
+					(s.y - between(s.dy, rest))
+				);
 			}
 			use_sheet(*small, (SOLID_COLORS + c.color));
 			draw_cells(v, count);
@@ -287,6 +381,15 @@ void StageView::draw_commands(const World &world) const {
 			sceGuEnable(GU_TEXTURE_2D);
 			break;
 		}
+		case DrawCommand::VEIL:
+			draw_veil(
+				(c.x - PLAYFIELD_LEFT), (c.y - PLAYFIELD_TOP), c.w, c.h, c.rgba
+			);
+			break;
+		case DrawCommand::LIGHT:
+		case DrawCommand::TINT:
+			draw_effects(command, count, rest);
+			break;
 		case DrawCommand::BOMB_PICTURE: {
 			// Its sheet has unused space on the right.
 			constexpr int BOMB_PICTURE_W = 224;
@@ -294,16 +397,14 @@ void StageView::draw_commands(const World &world) const {
 			set_cell(v, *bomb_picture, 0, c.x, c.y);
 			v[1].u = BOMB_PICTURE_W;
 			v[1].x = (v[0].x + BOMB_PICTURE_W);
-			use_sheet(*bomb_picture, OPAQUE_COLORS);
+			use_sheet(*bomb_picture, BOMB_COLORS);
+			sceGuEnable(GU_BLEND);
+			sceGuBlendFunc(GU_ADD, GU_SRC_ALPHA, GU_ONE_MINUS_SRC_ALPHA, 0, 0);
+			sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
+			sceGuColor(c.rgba);
 			draw_cells(v, 1);
-			break;
-		}
-		case DrawCommand::TILES: {
-			const int left = (c.x - PLAYFIELD_LEFT);
-			const int top = (c.y - PLAYFIELD_TOP);
-			sceGuScissor(left, top, (left + c.w), (top + c.h));
-			draw_tiles(world);
-			sceGuScissor(0, 0, PLAYFIELD_W, PLAYFIELD_H);
+			sceGuTexFunc(GU_TFX_REPLACE, GU_TCC_RGBA);
+			sceGuDisable(GU_BLEND);
 			break;
 		}
 		case DrawCommand::FACE: {
@@ -328,38 +429,21 @@ void StageView::draw_commands(const World &world) const {
 	}
 }
 
-// Black columns that open or close from left to right.
 void StageView::draw_fade(const World &world) const {
-	constexpr int CELS = 9;
-	constexpr int FADE_IN = 0xF1;
-	constexpr int FADE_OUT = 0xCF;
-	constexpr int ROWS = (PLAYFIELD_H / TILE_SIZE);
-	int first;
-	int frame;
+	constexpr int FRAMES = 42;
+	int black;
 	switch (world.phase) {
-	case Phase::ENTERING: first = FADE_IN; frame = (world.phase_frame / 2); break;
-	case Phase::LEAVING: first = FADE_OUT; frame = (world.phase_frame / 2); break;
-	case Phase::FINISHED: first = FADE_OUT; frame = 100; break;
+	case Phase::ENTERING: black = (FRAMES - world.phase_frame); break;
+	case Phase::LEAVING: black = world.phase_frame; break;
+	case Phase::FINISHED: black = FRAMES; break;
 	default: return;
 	}
-	auto *v = cell_vertices(ROWS * TILES_X);
-	int count = 0;
-	for (int x = 0; x < TILES_X; x++) {
-		int cel = (frame - (x / 2));
-		cel = ((cel < 0) ? 0 : ((cel >= CELS) ? (CELS - 1) : cel));
-		for (int y = 0; y < ROWS; y++) {
-			set_cell(
-				&v[count * 2], *font, (first + cel),
-				(PLAYFIELD_LEFT + (x * TILE_SIZE)), (PLAYFIELD_TOP + (y * TILE_SIZE))
-			);
-			count++;
-		}
-	}
-	use_sheet(*font, SOLID_BLACK);
-	draw_cells(v, count);
+	draw_veil(0, 0, PLAYFIELD_W, PLAYFIELD_H, rgba(0x10040C, ((black * 255) / FRAMES)));
 }
 
-void StageView::draw(const World &world, void *screen_buffer) {
+void StageView::draw(
+	const World &world, void *screen_buffer, float passed, bool shaking
+) {
 	update_palettes(world.palette);
 	set_target(
 		reinterpret_cast<void *>(PLAYFIELD_BUFFER), PLAYFIELD_W, PLAYFIELD_H
@@ -372,11 +456,17 @@ void StageView::draw(const World &world, void *screen_buffer) {
 	sceGuEnable(GU_ALPHA_TEST);
 	sceGuAlphaFunc(GU_GREATER, 0, 0xFF);
 	draw_tiles(world);
-	draw_commands(world);
+	draw_commands(world, (1 - passed));
 	draw_fade(world);
 	sceGuDisable(GU_ALPHA_TEST);
 
 	set_target(screen_buffer, layout::SCREEN_W, layout::SCREEN_H);
-	draw_scaled_playfield(world.shake);
+	sceGuClearColor(0xFF000000);
+	sceGuClear(GU_COLOR_BUFFER_BIT);
+	const float shake = (shaking ? world.shake : 0);
+	const uint8_t angle = (world.stage_frame * 90);
+	draw_scaled_playfield(
+		((shake * cos256(angle)) / 256), ((shake * sin256(angle)) / 256)
+	);
 	sceGuDisable(GU_TEXTURE_2D);
 }

@@ -19,12 +19,11 @@ static void check_equal(int actual, int expected, const char *what) {
 static StageMap map = {};
 static StageEnemies enemies = {};
 static StageText text = {};
-static BombBlocks blocks = {};
 
 using WorldPointer = std::unique_ptr<World>;
 
 static WorldPointer playing(Rank rank = Rank::NORMAL) {
-	const StageData data = { &map, &enemies, &text, &blocks };
+	const StageData data = { &map, &enemies, &text };
 	auto world = std::make_unique<World>(data, rank, 1, 0);
 	world->phase = Phase::PLAYING;
 	return world;

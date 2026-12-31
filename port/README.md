@@ -1,13 +1,19 @@
 # PSP program
 
 Stage 1 of the original from beginning to end: enemies, items, bombs, the midboss, Rika, dialogue, the clear bonus, music
-and sound, on all four difficulties. Reimu has shot type A only. High scores are not saved yet. The program contains no Touhou data: everything comes from `TH02.DAT`, which the
-[converter](../tools/converter/README.md) makes from your own copy of the game.
+and sound, on all four difficulties. It plays and looks like the later Touhou games: 60 fps, slow movement, small hit
+areas, glowing effects, new menus, saved high scores. Reimu has shot type A only.
+
+The game's own graphics and music come from `TH02.DAT`, which the [converter](../tools/converter/README.md) makes from your
+own copy of the game. The logo, icon and background in `art/` belong to Team Shanghai Alice and are not in the Git history.
+Without that folder the program builds with a plain title.
 
 | Part | Where |
 | --- | --- |
 | Game rules translated from the original, free of PSP code | `src/game/` |
 | Drawing, input, sound and timing for the PSP | `src/` |
+| The port's own textures and lettering | `assets/`, made by `../tools/art/make_assets.py` |
+| Logo, icon and background | `art/`, made by `../tools/art/make_art.py` |
 | Tests that run on the PC | `tests/` |
 
 ## Build
@@ -24,13 +30,14 @@ Stage 1 on every difficulty.
 ## Run on the PSP
 
 1. Copy the `dist/TH02PSP` folder to `PSP/GAME/` on the Memory Stick.
-2. Start "TH02 PSP Test" from the Game menu. Custom firmware is required.
-3. Choose the difficulty with left and right, then press Start or Cross.
-4. Move with the D-pad or the stick. Cross shoots, Circle bombs, Start pauses.
-5. During the fight with Rika, note the two small grey numbers at the bottom right.
-6. Press HOME to quit.
+2. Start "Touhou 2: Story of Eastern Wonderland" from the Game menu. Custom firmware is required.
+3. In Settings, turn "Speed numbers" on. Then choose Start and a difficulty.
+4. Move with the D-pad or the stick. Cross shoots, Circle bombs, L or R slows down, Start pauses.
+5. During the fight with Rika and during a bomb, note the small numbers at the bottom right.
+6. "Quit" on the title screen or HOME leaves the program.
 
-A good result: the first number stays near 56.42 fps, and the second stays far below 16 ms.
+A good result: about 59.9 fps, and the second number stays below 16 ms. High scores and settings are saved as `TH02.SAV`
+in the same folder.
 
 ## Run in PPSSPP
 
@@ -40,7 +47,7 @@ pwsh -File F:\PSP_PORT\port\run_ppsspp.ps1
 
 It saves two screenshots to `build/` and closes the emulator. Two test builds press the buttons by
 themselves: `-Eboot F:\PSP_PORT\port\build\scripted\EBOOT.PBP` plays the whole stage at four times the speed, and
-`build\menus\EBOOT.PBP` goes through the pause and game over screens. Do not start two emulators in the same moment. This shows whether a build starts and draws correctly.
+`build\menus\EBOOT.PBP` goes through the menus, the pause and game over screens. Do not start two emulators in the same moment. This shows whether a build starts and draws correctly.
 Speed and memory numbers only count when they come from the real PSP.
 
 ## Toolchain on this PC
@@ -49,3 +56,11 @@ Speed and memory numbers only count when they come from the real PSP.
 - Three optional Ubuntu packages (`libusb-0.1-4`, `libgpgme45`, `libarchive-tools`) are not installed, because an earlier
   Ubuntu package install was interrupted. Building works without them. `dpkg --configure -a` in Ubuntu should clear it.
 - PPSSPP v2.0.2 is in `tools/ppsspp`, from the official GitHub release with its checksum verified. It keeps its data in that folder.
+
+## Credits
+
+- Game, art and music: Team Shanghai Alice (ZUN) and Amusement Makers. English text: xJeePx.
+- The game rules were translated with the help of [ReC98](https://github.com/nmlgc/ReC98).
+- Logo and cover art files: uploaded to [SteamGridDB](https://www.steamgriddb.com/game/34915) by Julia.
+- Lettering: Shippori Mincho and Inter, both under the SIL Open Font License 1.1 (https://openfontlicense.org).
+- The port's code was written with the help of AI.

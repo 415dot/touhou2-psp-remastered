@@ -31,11 +31,10 @@ An enemies entry holds:
 A text entry holds lines of 40 bytes, each ending with at least one 0:
   the stage's title, the titles of its two songs, 64 dialogue boxes of two lines
 
-The "bomb.blocks" entry holds 15 pictures of 24x24 pixels, one bit per pixel.
-
 A song or sound effect holds:
   u32 samples per second, u32 sample count
   i32 the sample to go on with after the last one, or -1 to stop
+  u32 channels: 1, or 2 for stereo, where left and right blocks alternate
   blocks of 1024 samples in 516 bytes each, see adpcm.py
 """
 
@@ -47,7 +46,7 @@ from . import ConvertError
 from .images import MAP_SECTIONS, Picture, sheet
 
 MAGIC = b"TH02PACK"
-VERSION = 4
+VERSION = 5
 ALIGNMENT = 64
 SCREEN_W, SCREEN_H = 640, 400
 PIECE_W = 352
@@ -56,7 +55,6 @@ STAGE_LENGTH_MAX = 320
 TEMPLATES_MAX, SCRIPT_MAX, WAVES_MAX = 32, 64, 256
 LINE_SIZE = 40
 DIALOGUE_BOXES = 64
-BOMB_BLOCKS_SIZE = 15 * 24 * 3
 
 
 def swizzle(data, stride):
@@ -165,13 +163,6 @@ def text_entry(title, music_titles, dialogue):
     return b"".join(
         line.encode("ascii")[:LINE_SIZE - 1].ljust(LINE_SIZE, b"\0") for line in lines
     )
-
-
-def bomb_blocks_entry(data):
-    blocks = data[32:32 + BOMB_BLOCKS_SIZE]
-    if data[:5] != b"BFNT\x1a" or len(blocks) != BOMB_BLOCKS_SIZE:
-        raise ConvertError("The bomb pictures have the wrong format.")
-    return blocks + bytes(8)
 
 
 def build(entries):

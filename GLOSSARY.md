@@ -29,8 +29,20 @@ A visible fault in the Original that can be fixed without changing play. The Por
 _Avoid_: Glitch
 
 **Quirk**:
-Odd behaviour in the Original that affects play. The Port keeps these.
+Odd behaviour in the Original that affects play. The Port keeps these unless a Modern change replaces them.
 _Avoid_: Bug
+
+**Modern change**:
+A rule the Port deliberately changes to play like later Touhou games.
+_Avoid_: Fix, improvement
+
+**Hit area**:
+The space around Reimu's dot where a bullet costs a life.
+_Avoid_: Hitbox size, collision box
+
+**Late bomb**:
+A bomb started just after a hit, which cancels the lost life.
+_Avoid_: Deathbomb
 
 **Translation (code)**:
 Rewriting the Original's remaining assembly as C++ with the same behaviour.

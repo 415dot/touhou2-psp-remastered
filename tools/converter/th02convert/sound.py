@@ -17,7 +17,17 @@ SONG_SECONDS_MAX = 400
 # The end of a song leads back to here, when all notes from before it have ended.
 LOOP_AFTER = 3.0
 SEGMENT = 128 * adpcm.BLOCK_SAMPLES  # samples that one process mixes at a time
-WARM_UP = 8192
+# How much of what came before a segment still sounds in it, because of the echo.
+WARM_UP = 56 * 1024
+
+# Stereo and echo are the port's own, the original is mono. Six FM parts, then
+# three square waves.
+PLACES = (-0.05, -0.3, 0.3, -0.18, 0.18, 0.0, -0.35, 0.35, 0.05)
+ECHO_LEFT = round(0.19 * RATE)
+ECHO_RIGHT = round(0.27 * RATE)
+ECHO_AGAIN = 0.25
+ECHO_LEVEL = 0.2
+ECHO_TONE = 0.3
 
 
 def record_song(program, data):
@@ -56,6 +66,24 @@ def render_part(writes, part, samples):
 PARTS = chip.FM_CHANNELS + chip.SQUARE_CHANNELS + 1
 
 
+def pitch(part):
+    """A rough measure of how high a part plays, for finding the bass."""
+    crossings = sum(a < 0 <= b for a, b in zip(part, part[1:]))
+    return crossings / (sum(map(bool, part)) or 1)
+
+
+def places(parts):
+    """Where each part of a song stands, from -1 (left) to 1 (right)."""
+    result = list(PLACES)
+    fm = [i for i in range(chip.FM_CHANNELS) if parts[i] is not None]
+    if fm:
+        # Low notes belong in the middle.
+        bass = min(fm, key=lambda i: pitch(parts[i]))
+        center = min(fm, key=lambda i: abs(result[i]))
+        result[bass], result[center] = result[center], result[bass]
+    return result
+
+
 def mix(parts, skip):
     """Adds the parts up and removes any constant offset, like the real output."""
     output = array("h")
@@ -71,9 +99,59 @@ def mix(parts, skip):
     return output[skip:]
 
 
+def mix_stereo(parts, skip):
+    """[parts] are pairs of a place and samples, or None for the drums, which
+    stand in the middle and get no echo. Left and right add up to the same sound
+    that mix() gives, apart from the echo."""
+    count = len(parts[0][1]) if parts else 0
+    left = [0.0] * count
+    right = [0.0] * count
+    dry = [0] * count
+    for place, samples in parts:
+        if place is None:
+            dry = samples
+            continue
+        to_left, to_right = 1 - place, 1 + place
+        left = [a + b * to_left for a, b in zip(left, samples)]
+        right = [a + b * to_right for a, b in zip(right, samples)]
+
+    # Every echo comes back from the other side, softer and darker.
+    line_left = [0.0] * ECHO_LEFT
+    line_right = [0.0] * ECHO_RIGHT
+    at_left = at_right = 0
+    dark_left = dark_right = 0.0
+    before_left = before_right = value_left = value_right = 0.0
+    out_left, out_right = array("h"), array("h")
+    for a, b, drums in zip(left, right, dry):
+        # Like in mix(): no constant offset.
+        total = a + drums
+        value_left = value_left * 0.9985 + total - before_left
+        before_left = total
+        total = b + drums
+        value_right = value_right * 0.9985 + total - before_right
+        before_right = total
+
+        echo_left, echo_right = line_left[at_left], line_right[at_right]
+        dark_left += (value_right - drums + echo_right * ECHO_AGAIN - dark_left) * ECHO_TONE
+        dark_right += (value_left - drums + echo_left * ECHO_AGAIN - dark_right) * ECHO_TONE
+        line_left[at_left], line_right[at_right] = dark_left, dark_right
+        at_left = at_left + 1 if at_left + 1 < ECHO_LEFT else 0
+        at_right = at_right + 1 if at_right + 1 < ECHO_RIGHT else 0
+
+        a = value_left + echo_left * ECHO_LEVEL
+        b = value_right + echo_right * ECHO_LEVEL
+        out_left.append(32767 if a > 32767 else -32768 if a < -32768 else int(a))
+        out_right.append(32767 if b > 32767 else -32768 if b < -32768 else int(b))
+    return out_left[skip:], out_right[skip:]
+
+
 def _mix_and_encode(parts, skip):
-    mixed = mix(parts, skip)
-    return adpcm.encode(mixed), max(map(abs, mixed), default=0)
+    """Left and right blocks alternate."""
+    left, right = map(adpcm.encode, mix_stereo(parts, skip))
+    size = adpcm.BLOCK_BYTES
+    return b"".join(
+        left[at:at + size] + right[at:at + size] for at in range(0, len(left), size)
+    )
 
 
 def _render_effect(program, data, number):
@@ -87,9 +165,9 @@ def _render_effect(program, data, number):
     return adpcm.encode(mixed[:end]), end
 
 
-def clip_entry(data, samples, loop_start):
+def clip_entry(data, samples, loop_start, channels):
     """[loop_start] is the sample to go on with after the last, or -1 to stop."""
-    return struct.pack("<2Ii", RATE, samples, loop_start) + data
+    return struct.pack("<2IiI", RATE, samples, loop_start, channels) + data
 
 
 def convert(program, files):
@@ -117,21 +195,26 @@ def convert(program, files):
             ]
         mixing = {}
         for name, (start, samples, parts) in rendering.items():
-            parts = [p for p in (part.result() for part in parts) if p is not None]
+            parts = [part.result() for part in parts]
+            parts = [
+                (place, part)
+                for place, part in zip(places(parts) + [None], parts)
+                if part is not None
+            ]
             mixing[name] = start, samples, [
                 pool.submit(
                     _mix_and_encode,
-                    [p[max(0, at - WARM_UP):at + SEGMENT] for p in parts],
+                    [(place, p[max(0, at - WARM_UP):at + SEGMENT]) for place, p in parts],
                     min(at, WARM_UP),
                 )
                 for at in range(0, samples, SEGMENT)
             ]
         songs = {}
         for name, (start, samples, pieces) in mixing.items():
-            pieces = [piece.result() for piece in pieces]
-            songs[name] = clip_entry(b"".join(p[0] for p in pieces), samples, start)
+            data = b"".join(piece.result() for piece in pieces)
+            songs[name] = clip_entry(data, samples, start, 2)
         clips = []
         for effect in effects:
             data, samples = effect.result()
-            clips.append(clip_entry(data, samples, -1))
+            clips.append(clip_entry(data, samples, -1, 1))
     return songs, clips

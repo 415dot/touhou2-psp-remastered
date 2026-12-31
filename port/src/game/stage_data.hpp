@@ -65,18 +65,8 @@ struct StageText {
 };
 static_assert(sizeof(StageText) == (120 + 5120));
 
-// Reimu's bomb opens with these blocks of 24x24 cells, one bit per cell.
-struct BombBlocks {
-	static constexpr int COUNT = 15;
-
-	uint8_t rows[COUNT][24][3];
-	uint8_t unused[8];
-};
-static_assert(sizeof(BombBlocks) == 1088);
-
 struct StageData {
 	const StageMap *map;
 	const StageEnemies *enemies;
 	const StageText *text;
-	const BombBlocks *bomb_blocks;
 };

@@ -25,7 +25,7 @@ The first path can be the `.hdi` file or the `.zip` it came in. Add `--previews 
 | `MAIN.EXE` | Stage and song titles, small pictures | Done |
 | `.rec` | Demo recordings | Unpacked, not converted |
 
-`TH02.DAT` holds the title picture and everything Stage 1 needs. Converting takes about 15 seconds on a fast PC, most
+`TH02.DAT` holds the title picture and everything Stage 1 needs. Converting takes about 20 seconds on a fast PC, most
 of it for the music.
 
 ## How the music is made
@@ -34,7 +34,8 @@ of it for the music.
    The driver plays each song, and everything it sends to the sound chip is written down.
 2. `chip.py` calculates what the YM2608 chip would play. The drums are our own sounds, because Yamaha owns the
    recordings inside the chip.
-3. `adpcm.py` packs the result into 4 bits per sample at 44,100 Hz.
+3. `sound.py` places the parts a little to the left and right and adds a soft echo. The original is mono.
+4. `adpcm.py` packs the result into 4 bits per sample at 44,100 Hz.
 
 Notes, tempo and loop points come from the original driver itself. The balance between the melody instruments, square
 waves and drums is an estimate, and has not been compared with a recording of a real PC-98.

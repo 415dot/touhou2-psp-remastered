@@ -11,7 +11,7 @@
 
 namespace {
 
-constexpr uint32_t VERSION = 4;
+constexpr uint32_t VERSION = 5;
 constexpr uint32_t ALIGNMENT = 64;
 
 struct Header {
@@ -188,9 +188,8 @@ bool data_file::stage(StageData &stage) {
 	stage.map = find_exact<StageMap>("stage0.map");
 	stage.enemies = find_exact<StageEnemies>("stage0.enemies");
 	stage.text = find_exact<StageText>("stage0.text");
-	stage.bomb_blocks = find_exact<BombBlocks>("bomb.blocks");
 	return (
-		stage.map && stage.enemies && stage.text && stage.bomb_blocks &&
+		stage.map && stage.enemies && stage.text &&
 		valid_map(*stage.map) && valid_enemies(*stage.enemies) &&
 		valid_text(*stage.text)
 	);

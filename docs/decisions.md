@@ -1,15 +1,17 @@
 # Design decisions
 
-Agreed in the 2026-12-31 session. The larger ones have a record in [adr/](adr/).
+Agreed on 2026-12-31. The larger ones have a record in [adr/](adr/). The faithful version that came first is in the Git
+history under the tag `build-8`.
 
 | Topic | Decision |
 | --- | --- |
 | Gameplay source | Translate the remaining assembly by hand ([ADR 1](adr/0001-translate-remaining-assembly.md)) |
-| Behaviour | Fix bugs, keep quirks |
-| Speed | 56.4 fps ([ADR 2](adr/0002-run-at-original-speed.md)) |
-| Gameplay screen | Playfield at 284x272 with a redrawn HUD beside it |
+| Version | One modern version, which replaced the faithful one ([ADR 4](adr/0004-one-modern-version.md)) |
+| Behaviour | Fix bugs, keep quirks, apart from the changes under "Modern version" |
+| Speed | The game runs at 56.4 fps ([ADR 2](adr/0002-run-at-original-speed.md)), shown at 60 fps with positions in between ([ADR 4](adr/0004-one-modern-version.md)) |
+| Gameplay screen | Playfield at 284x272 with a side panel beside it |
 | Menu and ending pictures | Whole picture at 435x272 with side bars |
-| Controls | D-pad or stick moves, Cross shoots, Circle bombs, Start pauses |
+| Controls | D-pad or stick moves, Cross shoots, Circle bombs, L or R slows down, Start pauses |
 | Main target | PSP-2000, 3000 or Go. The user has one for testing |
 | PSP-1000 | Stay within 32 MB and check in PPSSPP. Release notes say it is untested on hardware |
 | Audience | Public release; players bring their own game ([ADR 3](adr/0003-ship-no-game-data.md)) |
@@ -23,7 +25,28 @@ Agreed in the 2026-12-31 session. The larger ones have a record in [adr/](adr/).
 | Checking | Compare with the original in an emulator, frame by frame |
 | First milestone | Title screen, one character, Stage 1 and Rika on the PSP |
 
+## Modern version
+
+| Topic | Decision |
+| --- | --- |
+| Hit area | About two thirds of the original, so that a bullet has to touch the dot. Lasers and enemies too |
+| Slow movement | Half speed while L or R is held. Shots don't change. The dot is always visible |
+| Late bomb | A bomb within 8 frames after a hit cancels the death |
+| Difficulty | These changes make the game a bit easier, and that is fine. Patterns and scoring stay as they were |
+| Pictures | The original's art, with new effects drawn by code |
+| Effects | Glowing bullets, magic circles, a boss health bar, smooth explosions, see-through bombs, gentle shake |
+| Effect strength | Clear first: effects stay behind bullets and never hide them |
+| Style | Shrine: red, white, gold, paper charms, yin-yang, letters that are easy to read |
+| Music | The original's notes and instruments, with gentle stereo and echo added by the converter |
+| Saved | The five best scores of each difficulty, and settings, in `TH02.SAV` |
+| Slow consoles | If 60 fps can't be held, effects are reduced first. The game's speed never changes |
+| Logo and icon | Team Shanghai Alice's logo and cover from SteamGridDB. Not in the Git history |
+| Later | Practice mode and replays |
+
 ## Consequences to keep in mind
+
+- **The logo, icon and background are not ours.** A release that contains them publishes Team Shanghai Alice's art. The
+  program also builds without them. This has to be decided before the first release.
 
 - **ReC98 has no stated licence.** Publishing code based on it without asking carries a risk that the maintainer objects. This was a deliberate choice.
 - **GPL code stays out of the PSP program.** That excludes both Touhou 6 ports and psp-pmdvis. The Touhou 7 port (CC0) and the Touhou 8 and 10 ports (MIT) are usable.

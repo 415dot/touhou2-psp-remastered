@@ -17,6 +17,11 @@ public:
 		return true;
 	}
 
+	// How much of the time until the next frame of the game has passed.
+	float passed() const {
+		return (float(accumulated) / DISPLAY_MILLIHZ);
+	}
+
 private:
 	uint32_t accumulated = 0;
 };

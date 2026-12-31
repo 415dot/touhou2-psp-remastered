@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from th02convert import ConvertError, adpcm, archive, chip, hdi, images, pack, stages, x86
+from th02convert import ConvertError, adpcm, archive, chip, hdi, images, pack, sound, stages, x86
 
 
 def archive_with(name, packed, unpacked_size, kind):
@@ -256,6 +256,34 @@ class SoundTest(unittest.TestCase):
         samples = [s - 2700 for s in chip.render_square(writes, 0, chip.RATE)]
         self.assertAlmostEqual(self.pitch(samples), 439.4, delta=2)
         self.assertIsNone(chip.render_square(writes, 1, 100))
+
+    def test_stereo_keeps_the_sound(self):
+        wave = [round(3000 * math.sin(i / 9)) for i in range(30000)]
+        drums = [round(2000 * math.sin(i / 40)) for i in range(30000)]
+        left, right = sound.mix_stereo([(-0.3, wave), (None, drums)], 0)
+        mono = sound.mix([wave, drums], 0)
+        self.assertEqual(len(left), 30000)
+        # Before the first echo, both sides together are the original.
+        for i in range(1000, sound.ECHO_LEFT):
+            self.assertAlmostEqual((left[i] + right[i]) / 2, mono[i], delta=2)
+        peak = max(map(abs, left[:8000])), max(map(abs, right[:8000]))
+        self.assertGreater(peak[0], peak[1] * 1.2)
+
+    def test_echo_fades_and_segments_fit_together(self):
+        size = sound.WARM_UP + 20000
+        wave = [round(8000 * math.sin(i / 9 + i * i / 9e8)) for i in range(size)]
+        whole = sound.mix_stereo([(0.3, wave)], 0)
+        part = sound.mix_stereo([(0.3, wave[10000:])], sound.WARM_UP)
+        for side in range(2):
+            rest = whole[side][10000 + sound.WARM_UP:]
+            self.assertEqual(len(rest), len(part[side]))
+            self.assertLess(max(abs(a - b) for a, b in zip(rest, part[side])), 12)
+
+    def test_bass_goes_to_the_middle(self):
+        low = [round(5000 * math.sin(i / 90)) for i in range(20000)]
+        high = [round(5000 * math.sin(i / 9)) for i in range(20000)]
+        parts = [high, low, high] + [None] * 7
+        self.assertEqual(sound.places(parts)[1], -0.05)
 
 
 if __name__ == "__main__":

@@ -12,8 +12,12 @@ public:
 	bool init();
 
 	// Call between sceGuStart() and sceGuFinish(). [screen_buffer] is the
-	// buffer that drawing goes back to afterwards.
-	void draw(const World &world, void *screen_buffer);
+	// buffer that drawing goes back to afterwards. [passed] is how much of the
+	// time until the next frame of the game has passed, from 0 to 1. Things are
+	// shown between their previous and their current place.
+	void draw(
+		const World &world, void *screen_buffer, float passed, bool shaking
+	);
 
 private:
 	struct SpriteSheet {
@@ -24,13 +28,12 @@ private:
 	const SpriteSheet *sheet_of(int sprite) const;
 	void update_palettes(const Palette &palette);
 	void draw_tiles(const World &world) const;
-	void draw_commands(const World &world) const;
+	void draw_commands(const World &world, float rest) const;
 	void draw_fade(const World &world) const;
 
 	SpriteSheet sprites[5] = {};
 	const data_file::Sheet *tiles = nullptr;
 	const data_file::Sheet *faces = nullptr;
 	const data_file::Sheet *small = nullptr;
-	const data_file::Sheet *font = nullptr;
 	const data_file::Sheet *bomb_picture = nullptr;
 };

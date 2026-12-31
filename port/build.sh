@@ -16,11 +16,13 @@ build_test frame_pacer_test & jobs+=($!)
 build_test data_file_test src/data_file.cpp src/clip.cpp & jobs+=($!)
 build_test game_test src/game/*.cpp & jobs+=($!)
 build_test play_test src/data_file.cpp src/clip.cpp src/game/*.cpp & jobs+=($!)
+build_test save_test src/save.cpp & jobs+=($!)
 build_test mixer_test src/data_file.cpp src/clip.cpp src/mixer.cpp & jobs+=($!)
 for job in "${jobs[@]}"; do wait "$job"; done
 ./build/frame_pacer_test
 ./build/data_file_test
 ./build/game_test
+./build/save_test
 ./build/mixer_test dist/TH02PSP/TH02.DAT
 # One run per difficulty.
 jobs=()

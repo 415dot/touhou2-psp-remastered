@@ -1,4 +1,4 @@
-// Title picture, then Stage 1.
+// Title screen, then Stage 1.
 #include <cstdio>
 #include <memory>
 
@@ -9,6 +9,7 @@
 #include <psppower.h>
 #include <psprtc.h>
 
+#include "assets.hpp"
 #include "audio.hpp"
 #include "data_file.hpp"
 #include "frame_pacer.hpp"
@@ -16,8 +17,10 @@
 #include "hud.hpp"
 #include "input.hpp"
 #include "layout.hpp"
-#include "picture.hpp"
+#include "paint.hpp"
+#include "save.hpp"
 #include "stage_view.hpp"
+#include "title.hpp"
 
 PSP_MODULE_INFO("TH02_PSP", PSP_MODULE_USER, 0, 1);
 PSP_MAIN_THREAD_ATTR(THREAD_ATTR_USER | THREAD_ATTR_VFPU);
@@ -28,13 +31,13 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 8;
+constexpr int BUILD = 9;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
-constexpr unsigned int GREY = 0xFFB0B0B0;
 constexpr unsigned int RED = 0xFF4040FF;
 
 constexpr int CONTINUES_MAX = 3;
+constexpr const char *SAVE_FILE = "TH02.SAV";
 
 enum class Scene { TITLE, STAGE, DATA_ERROR };
 
@@ -43,18 +46,39 @@ struct Menu {
 	bool paused = false;
 	int game_over_frames = 0;
 	int selection = 0;
+	bool best_score = false; // at the end
 };
 
-// Measures the game's speed while it is running, and the work per refresh.
+// Measures how many pictures appear each second, and the work for one.
 struct Meter {
-	u64 started = 0;
-	unsigned int frames = 0;
-	float fps = 0;
-	float work_ms_max = 0;
+	static constexpr int REFRESHES = 60;
+
+	int refreshes = 0;
+	int pictures = 0;
+	float work_ms = 0; // the longest so far
+	float shown_fps = 0;
+	float shown_ms = 0;
+	int bad_seconds = 0;
+
+	// Returns true after three seconds in a row with missing pictures.
+	bool picture(int refreshes_passed, float ms) {
+		refreshes += refreshes_passed;
+		pictures++;
+		work_ms = ((ms > work_ms) ? ms : work_ms);
+		if (refreshes < REFRESHES) {
+			return false;
+		}
+		shown_fps = ((pictures * 59.94f) / refreshes);
+		shown_ms = work_ms;
+		bad_seconds = ((pictures < (refreshes - 4)) ? (bad_seconds + 1) : 0);
+		refreshes = pictures = 0;
+		work_ms = 0;
+		return (bad_seconds >= 3);
+	}
 };
 
 volatile bool running = true;
-unsigned int __attribute__((aligned(16))) display_list[32768];
+unsigned int __attribute__((aligned(16))) display_list[65536];
 
 int on_exit(int, int, void *) {
 	running = false;
@@ -112,18 +136,25 @@ struct Sounds {
 	}
 };
 
-void readout_draw(const Meter &meter) {
-	gu_text::print(37, 31, 0xFF808080, "Build %d", BUILD);
-	gu_text::print(
-		37, 32, 0xFF808080, "%5.2f fps %5.2f ms", double(meter.fps),
-		double(meter.work_ms_max)
-	);
+save::Score score_of(const World &world) {
+	save::Score score = {};
+	score.score = world.score;
+	score.continues = world.continues_used;
+	score.cleared = world.boss_cleared;
+	ScePspDateTime now;
+	if (sceRtcGetCurrentClockLocalTime(&now) >= 0) {
+		score.year = now.year;
+		score.month = now.month;
+		score.day = now.day;
+	}
+	return score;
 }
 
 #ifdef SCRIPTED_INPUT
 // Test builds: 1 plays the stage by itself, faster, and never loses a life.
 // 2 shows the menus and stands still until it loses its last life.
 constexpr int STEPS_PER_FRAME = ((SCRIPTED_INPUT == 2) ? 1 : 4);
+constexpr bool SPEED_ALWAYS_SHOWN = true;
 uint8_t stage_keys(World &world, uint32_t) {
 	static unsigned int frames = 0;
 	frames++;
@@ -151,6 +182,7 @@ uint8_t stage_keys(World &world, uint32_t) {
 }
 #else
 constexpr int STEPS_PER_FRAME = 1;
+constexpr bool SPEED_ALWAYS_SHOWN = false;
 uint8_t stage_keys(World &, uint32_t buttons) {
 	return input_keys(buttons);
 }
@@ -178,17 +210,17 @@ int main() {
 	sceCtrlSetSamplingCycle(0);
 	sceCtrlSetSamplingMode(PSP_CTRL_MODE_ANALOG);
 	gu_text::init();
+	assets::init();
 	graphics_init();
 
 	data_file::Status status = data_file::load("TH02.DAT");
-	const auto *title = data_file::picture("title");
+	const auto *picture = data_file::picture("title");
 	StageData stage_data;
 	Sounds sounds;
 	StageView view;
 	Scene scene = Scene::TITLE;
 	if (
-		!title || !data_file::stage(stage_data) ||
-		!sounds.load() || !view.init() || !hud::init()
+		!picture || !data_file::stage(stage_data) || !sounds.load() || !view.init()
 	) {
 		scene = Scene::DATA_ERROR;
 		if (status == data_file::Status::OK) {
@@ -196,71 +228,143 @@ int main() {
 		}
 	}
 
+	save::Data saved;
+	save::load(saved, SAVE_FILE);
+	bool unsaved = false;
+	const save::Settings &settings = saved.settings;
+	const auto apply_volume = [&] {
+		audio::mixer.volumes(settings.music_volume, settings.sound_volume);
+	};
+	const auto write_save = [&] {
+		if (unsaved) {
+			save::store(saved, SAVE_FILE);
+			unsaved = false;
+		}
+	};
+
+	apply_volume();
 	audio::init();
 	if (scene == Scene::TITLE) {
 		audio::mixer.song(sounds.title);
 	}
 
+	Title title(saved);
 	std::unique_ptr<World> world;
-	Rank rank = Rank::NORMAL;
-	int32_t hiscore = 0;
 	Menu menu;
 	int slowdown_wait = 0;
+	int slowdown = 1;
+	float passed = 1; // of the time until the game's next frame
+	bool too_slow = false;
 	unsigned int loops = 0;
 	uint32_t buttons_before = 0;
 	void *draw_buffer = nullptr;
 	FramePacer pacer;
 	Meter meter;
+	unsigned int refresh_before = sceDisplayGetVcount();
 	const float ticks_per_second = sceRtcGetTickResolution();
 
-	const auto restart_meter = [&](u64 now) {
-		meter.frames = 0;
-		meter.work_ms_max = 0;
-		meter.started = now;
+	const auto start_stage = [&](Rank rank) {
+		// The original seeds its random numbers from a running counter, too.
+		world = std::make_unique<World>(
+			stage_data, rank, loops, saved.scores[int(rank)][0].score
+		);
+		menu = {};
+		slowdown_wait = 0;
+		slowdown = 1;
+		scene = Scene::STAGE;
+		audio::mixer.effect(nullptr);
+		audio::mixer.song(sounds.stage);
+	};
+	// Every run counts, also one that goes on after a game over.
+	const auto keep_score = [&] {
+		const int place = save::add(saved, int(world->rank), score_of(*world));
+		unsaved |= (place >= 0);
+		write_save();
+		return place;
 	};
 	const auto leave_stage = [&] {
-		hiscore = ((world->score > hiscore) ? world->score : hiscore);
 		scene = Scene::TITLE;
 		audio::mixer.effect(nullptr);
 		audio::mixer.song(sounds.title);
+	};
+	const auto game_frame = [&](uint32_t buttons) {
+		const Phase before = world->phase;
+		for (int i = 0; i < STEPS_PER_FRAME; i++) {
+			const Music music_before = world->music;
+			world->step(stage_keys(*world, buttons));
+			if (world->music != music_before) {
+				audio::mixer.song(sounds.boss);
+			}
+			if (world->sound_started != SoundEffects::NONE) {
+				audio::mixer.effect(sounds.effects[world->sound_started]);
+			}
+		}
+		slowdown = world->slowdown;
+		slowdown_wait = (slowdown - 1);
+		if ((world->phase == Phase::FINISHED) && (before != Phase::FINISHED)) {
+			menu.best_score = (keep_score() == 0);
+		}
 	};
 
 	while (running) {
 		u64 work_start, now;
 		sceRtcGetCurrentTick(&work_start);
 
+		// If pictures take too long, the game itself still keeps its speed.
+		const unsigned int refresh = sceDisplayGetVcount();
+		int refreshes = (refresh - refresh_before);
+		refresh_before = refresh;
+		refreshes = ((refreshes < 1) ? 1 : ((refreshes > 3) ? 3 : refreshes));
+		int frames_due = 0;
+		for (int i = 0; i < refreshes; i++) {
+			frames_due += pacer.advance_on_vblank();
+		}
+
 		loops++;
 		const uint32_t buttons = input_read();
 		const uint32_t pressed = (buttons & ~buttons_before);
 		buttons_before = buttons;
 		const bool confirmed = (pressed & (PSP_CTRL_START | PSP_CTRL_CROSS));
-		const bool moved = (pressed & (PSP_CTRL_UP | PSP_CTRL_DOWN));
-		const bool advance = pacer.advance_on_vblank();
+		const int moved = (
+			((pressed & PSP_CTRL_DOWN) != 0) - ((pressed & PSP_CTRL_UP) != 0)
+		);
+		const auto choose = [&](int count) {
+			menu.selection = ((menu.selection + moved + count) % count);
+		};
 
 		if (scene == Scene::TITLE) {
-			if (pressed & PSP_CTRL_RIGHT) {
-				rank = Rank((int(rank) + 1) % 4);
-			} else if (pressed & PSP_CTRL_LEFT) {
-				rank = Rank((int(rank) + 3) % 4);
-			}
-			if (confirmed) {
-				// The original seeds its random numbers from a running counter, too.
-				world = std::make_unique<World>(stage_data, rank, loops, hiscore);
-				menu = {};
-				slowdown_wait = 0;
-				restart_meter(work_start);
-				scene = Scene::STAGE;
-				audio::mixer.song(sounds.stage);
+			switch (title.update(pressed)) {
+			case Title::Action::NONE:
+				break;
+			case Title::Action::CHANGED:
+				unsaved = true;
+				apply_volume();
+				audio::mixer.effect(sounds.effects[SOUND_ITEM]);
+				break;
+			case Title::Action::MOVED:
+				write_save();
+				audio::mixer.effect(sounds.effects[SOUND_ITEM]);
+				break;
+			case Title::Action::STARTED:
+				unsaved = true;
+				write_save();
+				start_stage(Rank(settings.rank));
+				break;
+			case Title::Action::QUIT:
+				running = false;
+				break;
 			}
 		} else if (scene == Scene::STAGE) {
 			if (menu.paused) {
-				if (moved) {
-					menu.selection ^= 1;
-				}
+				choose(hud::PAUSE_ITEMS);
 				if ((pressed & PSP_CTRL_START) || (confirmed && !menu.selection)) {
 					menu.paused = false;
-					restart_meter(work_start);
+				} else if (confirmed && (menu.selection == 1)) {
+					keep_score();
+					start_stage(world->rank);
 				} else if (confirmed) {
+					keep_score();
+					title.open();
 					leave_stage();
 				}
 			} else if (world->phase == Phase::GAME_OVER) {
@@ -271,54 +375,50 @@ int main() {
 				} else if (menu.game_over_frames == FRAMES_BEFORE_PROMPT) {
 					menu.game_over_frames += (pressed != 0);
 				} else if (!may_continue || (confirmed && menu.selection)) {
+					title.open_scores(world->rank, keep_score());
 					leave_stage();
 				} else if (confirmed) {
+					keep_score();
 					menu = {};
-					hiscore = ((world->score > hiscore) ? world->score : hiscore);
 					world->continue_game();
-				} else if (moved) {
-					menu.selection ^= 1;
+				} else {
+					choose(2);
 				}
 			} else if (world->phase == Phase::FINISHED) {
 				if (confirmed) {
+					title.open_scores(world->rank, -1);
 					leave_stage();
 				}
-			} else if ((pressed & PSP_CTRL_START) &&
-				(world->phase == Phase::PLAYING)) {
+			} else if (
+				(pressed & PSP_CTRL_START) && (world->phase == Phase::PLAYING)
+			) {
 				menu = {};
 				menu.paused = true;
-			} else if (advance) {
-				// Slow moments of the original last several screen refreshes.
-				if (slowdown_wait > 0) {
-					slowdown_wait--;
-				} else {
-					for (int i = 0; i < STEPS_PER_FRAME; i++) {
-						const Music music_before = world->music;
-						world->step(stage_keys(*world, buttons));
-						if (world->music != music_before) {
-							audio::mixer.song(sounds.boss);
-						}
-						if (world->sound_started != SoundEffects::NONE) {
-							audio::mixer.effect(sounds.effects[world->sound_started]);
-						}
+			} else {
+				world->effects.reduced = (
+					(settings.effects == save::EffectLevel::REDUCED) ||
+					((settings.effects == save::EffectLevel::AUTOMATIC) && too_slow)
+				);
+				for (int i = 0; i < frames_due; i++) {
+					// Slow moments of the original last several screen refreshes.
+					if (slowdown_wait > 0) {
+						slowdown_wait--;
+					} else {
+						game_frame(buttons);
 					}
-					slowdown_wait = (world->slowdown - 1);
 				}
-				meter.frames++;
+				// Only play has movement to show between two frames.
+				passed = ((world->phase == Phase::PLAYING)
+					? (((slowdown - 1 - slowdown_wait) + pacer.passed()) / slowdown)
+					: 1
+				);
 			}
 		}
 
 		sceGuStart(GU_DIRECT, display_list);
 		if (scene == Scene::STAGE) {
-			view.draw(*world, draw_buffer);
-			// The playfield covers its own part of the screen completely.
-			sceGuScissor(
-				layout::HUD_LEFT, 0, layout::SCREEN_W, layout::SCREEN_H
-			);
-			sceGuClearColor(0xFF000000);
-			sceGuClear(GU_COLOR_BUFFER_BIT);
-			sceGuScissor(0, 0, layout::SCREEN_W, layout::SCREEN_H);
-			hud::draw_sidebar(*world);
+			view.draw(*world, draw_buffer, passed, (settings.shake && !menu.paused));
+			hud::draw_panel(*world);
 			hud::draw_messages(*world);
 			if (menu.paused) {
 				hud::draw_pause(menu.selection);
@@ -327,17 +427,18 @@ int main() {
 					*world, (menu.game_over_frames > 40), menu.selection
 				);
 			} else if (world->phase == Phase::FINISHED) {
-				gu_text::print(5, 15, WHITE, "End of the test version.");
-				gu_text::print(5, 17, GREY, "Press Start or Cross.");
+				hud::draw_end(*world, menu.best_score);
 			}
-			readout_draw(meter);
+			if (settings.speed_shown || SPEED_ALWAYS_SHOWN) {
+				hud::draw_speed(meter.shown_fps, meter.shown_ms);
+			}
 		} else {
 			sceGuClearColor(0xFF000000);
 			sceGuClear(GU_COLOR_BUFFER_BIT);
 			if (scene == Scene::TITLE) {
-				picture_draw(*title);
-				gu_text::print(
-					22, 31, WHITE, "Start: play    < %s >", hud::rank_name(rank)
+				title.draw(*picture);
+				paint::number(
+					FONT_SMALL, (layout::SCREEN_W - 6), 259, 0x80FFFFFF, BUILD
 				);
 			} else {
 				data_error_draw(status);
@@ -348,13 +449,7 @@ int main() {
 
 		sceRtcGetCurrentTick(&now);
 		const float work_ms = ((now - work_start) * 1000.0f / ticks_per_second);
-		if (work_ms > meter.work_ms_max) {
-			meter.work_ms_max = work_ms;
-		}
-		const float seconds = ((now - meter.started) / ticks_per_second);
-		if (!menu.paused && (seconds >= 1.0f)) {
-			meter.fps = (meter.frames / seconds);
-		}
+		too_slow |= meter.picture(refreshes, work_ms);
 
 		sceDisplayWaitVblankStart();
 		draw_buffer = sceGuSwapBuffers();

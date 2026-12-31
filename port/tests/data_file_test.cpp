@@ -29,7 +29,7 @@ static Status load_bytes(const std::vector<uint8_t> &bytes) {
 int main() {
 	const uint32_t size = sizeof(data_file::Picture);
 	std::vector<uint8_t> good(64 + size);
-	const uint32_t header[] = { 4, 1 };
+	const uint32_t header[] = { 5, 1 };
 	const uint32_t entry[] = { 64, size };
 	std::memcpy(&good[0], "TH02PACK", 8);
 	std::memcpy(&good[8], header, 8);

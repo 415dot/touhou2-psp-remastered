@@ -16,9 +16,19 @@ public:
 	void effect(const clip::Clip *next) {
 		request(effect_request, next);
 	}
+	// [output] gets [count] pairs of left and right samples.
 	void render(int16_t *output, int count);
 
+	// From 0 to 10.
+	void volumes(int song, int effect) {
+		song_volume.store(((song * FULL_VOLUME) / 10), std::memory_order_relaxed);
+		effect_volume.store(((effect * FULL_VOLUME) / 10), std::memory_order_relaxed);
+	}
+
 private:
+	// Out of 256. Together they rarely reach the limit of 16 bits.
+	static constexpr int FULL_VOLUME = 190;
+
 	struct Request {
 		std::atomic<const clip::Clip *> clip { nullptr };
 		std::atomic<uint32_t> number { 0 };
@@ -29,10 +39,10 @@ private:
 		uint32_t request_seen = 0;
 		uint32_t position = 0;
 		uint32_t block = UINT32_MAX; // the one in [samples]
-		int16_t samples[clip::BLOCK_SAMPLES];
+		int16_t samples[2][clip::BLOCK_SAMPLES];
 
 		void update(const Request &request);
-		int next();
+		void next(int &left, int &right);
 	};
 
 	static void request(Request &request, const clip::Clip *next) {
@@ -42,6 +52,8 @@ private:
 
 	Request song_request;
 	Request effect_request;
+	std::atomic<int> song_volume { FULL_VOLUME };
+	std::atomic<int> effect_volume { FULL_VOLUME };
 	Voice song_voice;
 	Voice effect_voice;
 };

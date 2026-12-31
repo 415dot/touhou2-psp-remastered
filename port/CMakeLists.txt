@@ -7,8 +7,9 @@ set(CMAKE_CXX_EXTENSIONS ON)
 
 file(GLOB GAME_SOURCES CONFIGURE_DEPENDS src/game/*.cpp)
 add_executable(th02_psp 
-	src/audio.cpp src/clip.cpp src/data_file.cpp src/gu_text.cpp src/hud.cpp src/input.cpp
-	src/main.cpp src/mixer.cpp src/picture.cpp src/stage_view.cpp ${GAME_SOURCES}
+	src/assets.cpp src/audio.cpp src/clip.cpp src/data_file.cpp src/gu_text.cpp src/hud.cpp
+	src/input.cpp src/main.cpp src/mixer.cpp src/paint.cpp src/save.cpp src/stage_view.cpp
+	src/title.cpp ${GAME_SOURCES}
 )
 target_compile_options(th02_psp PRIVATE -Wall -Wextra -Wdouble-promotion -O2 -fno-exceptions -fno-rtti)
 set(SCRIPTED_INPUT 0 CACHE STRING "Test builds that play by themselves: 1 or 2")
@@ -19,10 +20,30 @@ target_link_libraries(th02_psp PRIVATE
 	pspaudio pspdebug pspgu pspge pspdisplay pspctrl psppower psprtc
 )
 
+# The port's own textures.
+set(ASSETS ${CMAKE_SOURCE_DIR}/assets)
+file(GLOB ASSET_FILES CONFIGURE_DEPENDS ${ASSETS}/*.bin)
+target_compile_definitions(th02_psp PRIVATE ASSETS_DIR="${ASSETS}")
+
+# The logo, icon and background show Team Shanghai Alice's work, so they are not
+# part of the repository. See tools/art/make_art.py.
+set(ART ${CMAKE_SOURCE_DIR}/art)
+set(ICON NULL)
+set(BACKGROUND NULL)
+if(EXISTS ${ART}/logo.bin)
+	target_compile_definitions(th02_psp PRIVATE LOGO_FILE="${ART}/logo.bin")
+	list(APPEND ASSET_FILES ${ART}/logo.bin)
+endif()
+if(EXISTS ${ART}/ICON0.PNG AND EXISTS ${ART}/PIC1.PNG)
+	set(ICON ${ART}/ICON0.PNG)
+	set(BACKGROUND ${ART}/PIC1.PNG)
+endif()
+set_source_files_properties(src/assets.cpp PROPERTIES OBJECT_DEPENDS "${ASSET_FILES}")
+
 create_pbp_file(
 	TARGET th02_psp
-	ICON_PATH NULL
-	BACKGROUND_PATH NULL
+	ICON_PATH ${ICON}
+	BACKGROUND_PATH ${BACKGROUND}
 	PREVIEW_PATH NULL
-	TITLE "TH02 PSP Test"
+	TITLE "Touhou 2: Story of Eastern Wonderland"
 )
