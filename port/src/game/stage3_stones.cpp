@@ -32,6 +32,7 @@ constexpr int LASER_SPRITE_BEAM = 0x6F;
 constexpr uint32_t PHASE_TIMEOUT_INNER = 0x514;
 constexpr uint32_t PHASE_TIMEOUT_FINAL = 0x7D0;
 constexpr float STONE_RING_SIZE = 64;
+constexpr int EMBLEM_FRAMES = 45; // from the start of each attack
 
 int stone_hp(int i) {
 	return ((i == Stones::NORTH) ? NORTH_HP : ((i <= 1) ? INNER_HP : OUTER_HP));
@@ -310,6 +311,10 @@ void World::stones_attack_outer(int removed) {
 	if (f < 30) {
 		return;
 	}
+	// The volleys come so often that the emblem would never leave.
+	if ((f == 30) || (f == 200)) {
+		boss.emblem_frames = EMBLEM_FRAMES;
+	}
 	const int period = ((f < 200) ? (110 - (removed * 20)) : (90 - (removed * 20)));
 	if ((period <= 0) || ((f % period) != 0)) {
 		return;
@@ -564,10 +569,14 @@ bool World::stones_update() {
 	stones.timer++;
 	stones_check_hits();
 	stones_draw();
-	for (int i = (Stones::COUNT - 1); i >= 0; i--) {
-		if (stones.stone[i].state == Stones::State::ACTIVE) {
-			homing_x = (stones.stone[i].x + 16);
-			homing_y = (stones.stone[i].y + 16);
+	if (stones.phase >= 3) {
+		homing_x = (stones.stone[Stones::NORTH].x + 8);
+		homing_y = (stones.stone[Stones::NORTH].y + 8);
+	}
+	for (const auto &s : stones.stone) {
+		if (s.state == Stones::State::ACTIVE) {
+			homing_x = (s.x + 8);
+			homing_y = (s.y + 8);
 			break;
 		}
 	}
@@ -608,7 +617,9 @@ bool World::stones_update() {
 		}
 		break;
 	case 1:
-		boss.emblem_frames = 30;
+		if ((boss.frame == 30) || (boss.frame == 200)) {
+			boss.emblem_frames = EMBLEM_FRAMES;
+		}
 		stones_attack_inner();
 		if (stones.timer > PHASE_TIMEOUT_INNER) {
 			for (int i = 0; i < 2; i++) {
@@ -627,7 +638,6 @@ bool World::stones_update() {
 		}
 		break;
 	case 2:
-		boss.emblem_frames = 30;
 		if (stones.timer > PHASE_TIMEOUT_INNER) {
 			for (int i = Stones::OUTER_WEST; i < Stones::NORTH; i++) {
 				if (stones.stone[i].state == Stones::State::ACTIVE) {
@@ -652,7 +662,9 @@ bool World::stones_update() {
 		}
 		break;
 	case 4:
-		boss.emblem_frames = 30;
+		if (boss.frame == 1) {
+			boss.emblem_frames = EMBLEM_FRAMES;
+		}
 		switch (stones.attack) {
 		case 0: stones_attack_laser_walls(); break;
 		case 1: stones_attack_symmetric_fan(); break;
@@ -682,7 +694,9 @@ bool World::stones_update() {
 		}
 		break;
 	case 6:
-		boss.emblem_frames = 30;
+		if (boss.frame == 1) {
+			boss.emblem_frames = EMBLEM_FRAMES;
+		}
 		switch (stones.attack) {
 		case 0:
 		case 2: stones_attack_dual_spiral(); break;
@@ -705,7 +719,9 @@ bool World::stones_update() {
 		}
 		break;
 	case 8:
-		boss.emblem_frames = 30;
+		if (boss.frame == 1) {
+			boss.emblem_frames = EMBLEM_FRAMES;
+		}
 		switch (stones.attack) {
 		case 0: stones_attack_closing_lasers(); break;
 		case 1: stones_attack_symmetric_fan(); break;

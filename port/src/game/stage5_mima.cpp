@@ -8,6 +8,7 @@ namespace {
 constexpr int MIMA_W = 144; // three 48x128 strips side by side
 constexpr int MIMA_START_X = (PLAYFIELD_LEFT + (PLAYFIELD_W / 2) - 80); // 144
 constexpr int MIMA_START_Y = (PLAYFIELD_TOP + 48); // 64
+constexpr int EMBLEM_FRAMES = 75; // from the moment she raises her staff
 constexpr int VORTEX_CX = 224;
 constexpr int VORTEX_CY = 200;
 
@@ -147,13 +148,13 @@ void World::mima_check_hits() {
 			sounds.play(SOUND_MISS);
 			boss.defeated = true;
 			score += 500000;
-			player.invincible_frames = 250;
+			player.invincible_frames = 200;
 		}
 	}
-	if (
-		(player.left > (boss.x + 16)) && (player.left < (boss.x + 112)) &&
-		(player.top > boss.y) && (player.top < (boss.y + 80))
-	) {
+	// Two thirds of the original's areas, here and for the orbs and the beam.
+	const int dx = (player.center_x() - (boss.x + 80));
+	const int dy = (player.dot_y() - (boss.y + 61));
+	if ((dx > -32) && (dx < 32) && (dy > -27) && (dy < 27)) {
 		player.hit = true;
 	}
 }
@@ -169,10 +170,9 @@ void World::mima_orbs_update() {
 			continue;
 		}
 		hits((orb.x + 4), orb.y, 24, 32);
-		if (
-			(player.left > (orb.x - 16)) && (player.left < (orb.x + 16)) &&
-			(player.top > (orb.y - 16)) && (player.top < (orb.y + 16))
-		) {
+		const int dx = (player.center_x() - (orb.x + 16));
+		const int dy = (player.dot_y() - (orb.y + 16));
+		if ((dx >= -11) && (dx <= 11) && (dy >= -11) && (dy <= 11)) {
 			player.hit = true;
 		}
 		draw.moving(((orb.x - orb.x_before) * 16), ((orb.y - orb.y_before) * 16));
@@ -196,7 +196,7 @@ void World::mima_draw() {
 	for (int i = 0; i < 3; i++) {
 		const int sx = (boss.x + (i * 48));
 		if (flash) {
-			draw.silhouette(sx, boss.y, (boss.sprite + i), 4);
+			draw.silhouette(sx, boss.y, (boss.sprite + i), COLOR_WHITE);
 		} else {
 			draw.sprite(sx, boss.y, (boss.sprite + i));
 		}
@@ -209,6 +209,7 @@ void World::mima_drop_items() {
 	const int y = (boss.y + 114);
 	if (boss.frame == 10) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 	} else if (boss.frame == 40) {
 		sounds.play(SOUND_SLASH);
@@ -230,6 +231,7 @@ void World::mima_attack_sweep() {
 	}
 	if (boss.frame == 10) {
 		bullets_set_stack_multiplier(0);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 	}
 	if (boss.frame < 66) {
@@ -276,6 +278,7 @@ void World::mima_attack_beam() {
 	}
 	if (boss.frame == 70) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 		mima.beam_angle = 0;
 		mima.beam_tone = 100;
@@ -319,7 +322,8 @@ void World::mima_attack_beam() {
 			EFFECT_STREAK, float(boss.x + 72), 192.0f, 368.0f, 64.0f,
 			rgba(0xB890FF, 120), 0x4000
 		);
-		if ((player.left > (boss.x + 16)) && (player.left < (boss.x + 96))) {
+		const int dx = (player.center_x() - (boss.x + 72));
+		if ((dx > -27) && (dx < 27)) {
 			player.hit = true;
 		}
 		// Quirk: the original tests frame & 0, so tone stays at 100 here.
@@ -347,6 +351,7 @@ void World::mima_attack_beam() {
 void World::mima_attack_orbs(int *vx, int *vy) {
 	if (boss.frame == 40) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 		mima.orb_cx = to_subpixels(boss.x + 80);
 		mima.orb_cy = to_subpixels(boss.y + 64);
@@ -503,6 +508,7 @@ void World::mima_attack_spiral() {
 		boss.x += (((boss.x + 64) < player.left) ? 2 : -2);
 	} else if (boss.frame == 70) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 		mima.spiral_speed = 0x14;
 	} else if (boss.frame < 100) {
@@ -550,6 +556,7 @@ void World::mima_attack_symmetric() {
 	}
 	if (boss.frame == 70) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 		mima.sym_angle = uint8_t(-0x28);
 		return;
@@ -618,6 +625,7 @@ void World::mima_attack_bounce_stars() {
 	}
 	if (boss.frame == 70) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 		return;
 	}
@@ -689,6 +697,7 @@ void World::mima_attack_dual_spread() {
 	}
 	if (boss.frame == 70) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 		return;
 	}
@@ -722,6 +731,7 @@ void World::mima_attack_pinwheel() {
 	}
 	if (boss.frame == 40) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		boss.sprite = (SPRITE_MIMA + 3);
 		mima.orb_cx = (boss.x + 80);
 		mima.orb_cy = (boss.y + 80);
@@ -781,6 +791,7 @@ void World::mima_attack_form2_fan() {
 	}
 	if (boss.frame == 50) {
 		mima.form2_angle = 0;
+		boss.emblem_frames = EMBLEM_FRAMES;
 		return;
 	}
 	if (boss.frame < 150) {
@@ -806,6 +817,7 @@ void World::mima_attack_form2_chaos() {
 	if (boss.frame == 50) {
 		mima.form2_ring_r = 0x1E;
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 		return;
 	}
 	if (boss.frame <= 80) {
@@ -848,8 +860,11 @@ void World::mima_attack_form2_chaos() {
 }
 
 void World::mima_attack_form2_aimed() {
-	if ((boss.frame < 50)) {
+	if (boss.frame < 50) {
 		return;
+	}
+	if (boss.frame == 50) {
+		boss.emblem_frames = EMBLEM_FRAMES;
 	}
 	if (boss.frame < 190) {
 		const int mx = (boss.x + 64);
@@ -908,9 +923,6 @@ bool World::mima_update() {
 	homing_y = (boss.y + 56);
 
 	mima_bg_draw();
-	if (mima.phase & 1) {
-		boss.emblem_frames = 2;
-	}
 	boss_draw_emblem((boss.x + (MIMA_W / 2)), (boss.y + 64));
 
 	const int f = boss.frame;

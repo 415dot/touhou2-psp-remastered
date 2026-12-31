@@ -7,6 +7,8 @@ void World::stage2_midboss_update() {
 	constexpr int FRAME_LEAVE = 1600;
 	constexpr int EXPLOSION_FRAMES = 64;
 
+	homing_x = PLAYFIELD_CENTER_X - 8;
+	homing_y = (boss.y + 24);
 	boss.frame++;
 	if (boss.frame == 1) {
 		boss.x = (PLAYFIELD_CENTER_X - (SIZE / 2));

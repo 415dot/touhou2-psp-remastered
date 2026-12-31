@@ -277,6 +277,10 @@ void World::enemy_draw(const Enemy &enemy, bool hit) {
 
 void World::enemies_update() {
 	int result = SCRIPT_DONE;
+	// The shots of the next frame still aim at what is found here.
+	int homing_top = 0;
+	homing_x = -1;
+	homing_y = -1;
 	for (auto &e : enemies) {
 		if (e.slot != Slot::ALIVE) {
 			continue;
@@ -325,9 +329,11 @@ void World::enemies_update() {
 				}
 				continue;
 			}
-			if (t.hp >= 0) {
-				homing_x = (e.x + 16);
-				homing_y = (e.y + 16);
+			// Shot type B homes in on the lowest enemy.
+			if ((e.y < 360) && (e.y > homing_top)) {
+				homing_top = e.y;
+				homing_x = (e.x + 8);
+				homing_y = (e.y + 8);
 			}
 			if (
 				!t.harmless && !e.harmless &&

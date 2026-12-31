@@ -21,7 +21,6 @@ enum MeiraSprite {
 	DIVES, // two, by direction
 };
 
-constexpr int SLASH_FALLING = 0x78; // two pictures: \ and /
 constexpr int GROUP_1_RANDOM = 0x1A;
 
 }
@@ -41,16 +40,27 @@ void World::meira_start() {
 void World::meira_dash(int dx, int dy) {
 	constexpr int LEFT_MIN = (PLAYFIELD_LEFT - 16);
 	constexpr int LEFT_MAX = (PLAYFIELD_RIGHT - 48);
+	const int16_t from_x = (boss.x + 12);
+	const int16_t from_y = (boss.y + 12);
 	boss.x += (meira.mirrored ? -dx : dx);
 	boss.x = ((boss.x < LEFT_MIN) ? LEFT_MIN : boss.x);
 	boss.x = ((boss.x > LEFT_MAX) ? LEFT_MAX : boss.x);
 	boss.y += dy;
+	// Not in the original: no piece bursts before an older one. The line would
+	// have a gap behind each corner otherwise.
+	const Slash &last = meira.slashes[meira.last_slash];
+	const uint8_t last_wait = ((last.slot == Slot::ALIVE) ? last.wait : 0);
+	const uint8_t wait = ((meira.slash_wait < last_wait)
+		? last_wait
+		: meira.slash_wait
+	);
 	for (auto &slash : meira.slashes) {
 		if (slash.slot == Slot::FREE) {
 			slash = {
-				Slot::ALIVE, meira.slash_group, meira.slash_speed, meira.slash_sprite,
-				meira.slash_wait, 0, int16_t(boss.x + 12), int16_t(boss.y + 12)
+				Slot::ALIVE, meira.slash_group, meira.slash_speed, wait, 0,
+				int16_t(boss.x + 12), int16_t(boss.y + 12), from_x, from_y
 			};
+			meira.last_slash = (&slash - meira.slashes);
 			return;
 		}
 	}
@@ -75,15 +85,6 @@ void World::meira_attack() {
 	};
 	const auto face_player = [&] {
 		m.mirrored = ((boss.x + 16) < player.left);
-	};
-	// The next slashes point like the dash that makes them.
-	const auto aim_falling = [&](int wait) {
-		m.slash_sprite = (SLASH_FALLING + m.mirrored);
-		m.slash_wait = wait;
-	};
-	const auto aim_rising = [&](int wait) {
-		m.slash_sprite = (SLASH_FALLING + 1 - m.mirrored);
-		m.slash_wait = wait;
 	};
 	const auto dash = [&](int dx, int dy, int wait_more) {
 		meira_dash(dx, dy);
@@ -121,14 +122,14 @@ void World::meira_attack() {
 			boss.sprite = (RISES + m.mirrored);
 			m.slash_group = BULLETS_1_AIMED;
 			m.slash_speed = 0x40;
-			aim_rising(16);
+			m.slash_wait = 16;
 		} else if (frame <= 32) {
 			dash(-8, -8, 2);
 		} else if (frame < 56) {
 			boss.sprite = STANDS;
 		} else if (frame == 56) {
 			boss.sprite = (RISES + 1 - m.mirrored);
-			aim_falling(16);
+			m.slash_wait = 16;
 		} else if (frame == 57) {
 			dash(8, -8, 2);
 			if (y_before > START_Y) {
@@ -138,7 +139,7 @@ void World::meira_attack() {
 			boss.sprite = STANDS;
 		} else if (frame == 80) {
 			boss.sprite = (DIVES + 1 - m.mirrored);
-			aim_rising(16);
+			m.slash_wait = 16;
 		} else if ((boss.x > PLAYFIELD_LEFT) && (boss.x < (PLAYFIELD_RIGHT - SIZE))) {
 			dash(8, 8, 2);
 		} else if (y_before > START_Y) {
@@ -159,12 +160,12 @@ void World::meira_attack() {
 		} else if (frame == 99) {
 			sounds.play(SOUND_ENEMY_KILLED);
 			boss.sprite = (DIVES + 1 - m.mirrored);
-			aim_falling(80);
+			m.slash_wait = 80;
 		} else if (frame < 120) {
 			dash(-8, 8, -1);
 		} else if (frame < 136) {
 			boss.sprite = (RISES + m.mirrored);
-			aim_rising(m.slash_wait - 1);
+			m.slash_wait--;
 			if (frame == 135) {
 				sounds.play(SOUND_ENEMY_KILLED);
 			}
@@ -227,22 +228,22 @@ void World::meira_attack() {
 		} else if (frame == 99) {
 			sounds.play(SOUND_ENEMY_KILLED);
 			boss.sprite = (DIVES + m.mirrored);
-			aim_falling(20);
+			m.slash_wait = 20;
 		} else if (frame < 116) {
 			dash(-8, 8, 2);
 		} else if (frame < 136) {
 			boss.sprite = (DIVES + 1 - m.mirrored);
-			aim_rising(20);
+			m.slash_wait = 20;
 		} else if (frame < 152) {
 			dash(8, 8, 2);
 		} else if (frame < 172) {
 			boss.sprite = (RISES + 1 - m.mirrored);
-			aim_falling(20);
+			m.slash_wait = 20;
 		} else if (frame < 188) {
 			dash(8, -8, 2);
 		} else if (frame < 208) {
 			boss.sprite = (RISES + m.mirrored);
-			aim_rising(20);
+			m.slash_wait = 20;
 		} else if (frame < 224) {
 			dash(-8, -8, 2);
 		} else {
@@ -347,9 +348,48 @@ void World::meira_attack() {
 	}
 }
 
+// The original puts a small picture on each piece, and they miss each other
+// at the corners. Here, the pieces join to one line.
+void World::slashes_draw() {
+	const struct {
+		DrawCommand::Kind kind;
+		int width;
+		uint32_t color;
+	} layers[] = {
+		{ DrawCommand::LIGHT, 40, rgba(0xC070FF, 170) },
+		{ DrawCommand::TINT, 11, rgba(0x9030D8, 255) },
+		{ DrawCommand::TINT, 6, rgba(0xFFFFFF, 255) },
+	};
+	for (const auto &layer : layers) {
+		for (const auto &slash : meira.slashes) {
+			if ((slash.slot != Slot::ALIVE) || !slash.wait) {
+				continue;
+			}
+			const int x = (slash.x + 8);
+			const int y = (slash.y + 8);
+			if (layer.kind == DrawCommand::LIGHT) {
+				draw.light(EFFECT_GLOW, x, y, layer.width, layer.width, layer.color);
+				continue;
+			}
+			const float dx = (slash.x - slash.from_x);
+			const float dy = (slash.y - slash.from_y);
+			draw.tint(
+				EFFECT_LINE, (x - (dx / 2)), (y - (dy / 2)),
+				__builtin_sqrtf((dx * dx) + (dy * dy)), layer.width, layer.color,
+				int(__builtin_atan2f(dy, dx) * (65536 / 6.2831853f))
+			);
+			// Rounds the corners and both ends.
+			draw.tint(
+				EFFECT_DISC, x, y, (layer.width - 1), (layer.width - 1), layer.color
+			);
+		}
+	}
+}
+
 void World::slashes_update() {
 	constexpr int BURST_FRAMES = 32;
 	constexpr int SPRITE_BURST = 26;
+	slashes_draw();
 	for (auto &slash : meira.slashes) {
 		if (slash.slot != Slot::ALIVE) {
 			continue;
@@ -358,10 +398,6 @@ void World::slashes_update() {
 		const int center_y = (slash.y + 8);
 		if (slash.wait) {
 			slash.wait--;
-			draw.light(
-				EFFECT_GLOW, center_x, center_y, 40, 40, rgba(0xC070FF, 170)
-			);
-			draw.sprite(slash.x, slash.y, slash.sprite);
 			// Two thirds of the original's size, like the bullets.
 			const int dx = (player.center_x() - center_x);
 			const int dy = (player.dot_y() - center_y);

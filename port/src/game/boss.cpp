@@ -34,6 +34,8 @@ void World::midboss_update() {
 }
 
 void World::boss_start() {
+	homing_x = -1;
+	homing_y = -1;
 	switch (data.number) {
 	case 0: rika_start(); break;
 	case 1: meira_start(); break;

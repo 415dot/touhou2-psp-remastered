@@ -594,8 +594,8 @@ void World::marisa_check_hits() {
 				boss.defeated = true;
 				score_delta += 20000;
 				player.invincible_frames = INVINCIBLE_AFTER_DEFEAT;
+				return;
 			}
-			return;
 		}
 	}
 	// Two thirds of the original 64x64 collision box, centered on Marisa.
@@ -756,8 +756,10 @@ bool World::marisa_update() {
 	marisa_stars_update();
 
 	if (!boss.defeated) {
-		homing_x = (boss.x + HALF_W);
-		homing_y = (boss.y + 48);
+		// Homing shots only find Marisa while no orb protects her.
+		const bool exposed = (marisa.orb_state_sum == 8);
+		homing_x = (exposed ? (boss.x + 40) : -1);
+		homing_y = (exposed ? (boss.y + 40) : -1);
 		if (marisa.phase == 0) {
 			marisa_attack_spiral_stream();
 			if (boss.frame == 0) {

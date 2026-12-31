@@ -15,7 +15,8 @@ constexpr int PLAYER_MID_X = (PLAYFIELD_LEFT + (PLAYFIELD_W / 2) - (Player::W / 
 
 constexpr int LASER_OFFSETS[5] = { 60, 44, 76, 28, 92 };
 constexpr int LASER_WAITS[5] = { 0x20, 0x30, 0x30, 0x64, 0x64 };
-constexpr int LASER_DURATION = 0x6F;
+constexpr int LASER_DURATION = 1; // short flashes
+constexpr int EMBLEM_FRAMES = 80;
 
 constexpr int BLAST_MAX_COUNT = 16;
 constexpr int SIGMA_FINAL_HP = 1300;
@@ -274,6 +275,7 @@ bool World::sigma_move_triangle() {
 		return true;
 	}
 	if (boss.frame == 50) {
+		boss.emblem_frames = EMBLEM_FRAMES;
 		sigma.tri_dir = ((player.left < PLAYER_MID_X) ? 1 : -1);
 	}
 	if (boss.frame < 114) {
@@ -295,6 +297,7 @@ bool World::sigma_move_sweep() {
 		return true;
 	}
 	if (boss.frame == 50) {
+		boss.emblem_frames = EMBLEM_FRAMES;
 		sigma.sweep_dir = ((player.left < PLAYER_MID_X) ? 2 : -2);
 	}
 	if (boss.frame < 130) {
@@ -314,6 +317,7 @@ void World::sigma_attack_rain() {
 		return;
 	}
 	if (boss.frame == 20) {
+		boss.emblem_frames = EMBLEM_FRAMES;
 		sigma.rain_spread = 0;
 		sigma.rain_dir = ((player.left < PLAYER_MID_X) ? 1 : -1);
 	}
@@ -362,6 +366,7 @@ void World::sigma_attack_twin_blasts() {
 	if (boss.frame == 100) {
 		sigma.blast_step_mask = 7;
 		sigma.blast_margin = 4;
+		boss.emblem_frames = EMBLEM_FRAMES;
 		sigma_blast_add(0x80, 0x140, 0x40);
 	} else if (boss.frame == 120) {
 		sigma_blast_add(0x140, 0x140, 0x40);
@@ -385,6 +390,7 @@ void World::sigma_attack_ring_blasts() {
 	}
 	if (boss.frame == 50) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 	}
 	if (boss.frame < 100) {
 		boss.sprite = ((stage_frame & 1) ? 132 : 128);
@@ -436,6 +442,7 @@ void World::sigma_attack_billiard_lasers() {
 	}
 	if (boss.frame == 50) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 	}
 	if (boss.frame < 100) {
 		boss.sprite = ((stage_frame & 1) ? 132 : 128);
@@ -514,6 +521,7 @@ void World::sigma_attack_seeking_blasts() {
 	}
 	if (boss.frame == 50) {
 		sounds.play(SOUND_BOMB);
+		boss.emblem_frames = EMBLEM_FRAMES;
 	}
 	if (boss.frame < 100) {
 		boss.sprite = ((stage_frame & 1) ? 132 : 128);
@@ -676,10 +684,6 @@ bool World::sigma_update() {
 	sigma.fight_frames++;
 	const int cx = (boss.x + SIGMA_HALF_W);
 	const int cy = (boss.y + SIGMA_CENTER_Y_OFF);
-	const bool attacking = ((sigma.phase & 1) != 0);
-	if (attacking) {
-		boss.emblem_frames = 2;
-	}
 	boss_draw_emblem(cx, cy);
 
 	switch (sigma.phase) {

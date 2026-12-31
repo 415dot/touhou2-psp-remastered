@@ -34,6 +34,8 @@ void World::stage4_midboss_explode() {
 }
 
 void World::stage4_midboss_update() {
+	homing_x = (boss.x + 24);
+	homing_y = (boss.y + 24);
 	boss.frame++;
 	if (boss.frame == 1) {
 		const bool first = (midboss4.dir == 0);

@@ -29,6 +29,7 @@ constexpr Rect EFFECT_RECTS[EFFECT_PICTURES] = {
 	{ 192, 64, 64, 64 }, { 128, 128, 64, 64 },
 	{ 0, 256, 128, 128 }, { 128, 256, 128, 128 }, { 0, 384, 128, 128 },
 	{ 128, 384, 128, 128 }, { 256, 0, 128, 128 }, { 384, 0, 128, 128 },
+	{ 4, 192, 8, 16 },
 };
 
 // Selects a texture of brightness values, which the vertices give a colour.

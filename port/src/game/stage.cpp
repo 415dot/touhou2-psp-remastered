@@ -197,8 +197,6 @@ void World::play_frame(uint8_t keys) {
 	}
 	draw.truncate(0);
 	free_removed();
-	homing_x = -1;
-	homing_y = -1;
 	if (progress_changed && !boss_active) {
 		enemies_spawn();
 	}

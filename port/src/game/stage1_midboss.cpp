@@ -5,6 +5,8 @@ void World::stage1_midboss_update() {
 	constexpr int H = 96;
 	constexpr int PROGRESS_LEAVE = 0xB8;
 
+	homing_x = PLAYFIELD_CENTER_X - 8;
+	homing_y = 64;
 	boss.frame++;
 	if (boss.frame == 1) {
 		boss.x = (PLAYFIELD_CENTER_X - (W / 2));

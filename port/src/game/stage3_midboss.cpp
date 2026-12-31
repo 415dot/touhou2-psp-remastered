@@ -97,6 +97,8 @@ void World::stage3_midboss_update() {
 	);
 	boss.x = midboss3.units[target_idx].x;
 	boss.y = midboss3.units[target_idx].y;
+	homing_x = (boss.x + 24);
+	homing_y = (boss.y + 16);
 
 	boss.frame++;
 	if (boss.frame == 1) {

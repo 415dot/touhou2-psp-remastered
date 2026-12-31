@@ -268,10 +268,10 @@ struct Boss {
 struct Slash {
 	Slot slot;
 	uint8_t group, speed; // of the bullet
-	uint8_t sprite;
 	uint8_t wait; // frames until it bursts
 	uint8_t burst_frame;
 	int16_t x, y;
+	int16_t from_x, from_y; // where the piece before it was
 };
 
 struct Meira {
@@ -280,9 +280,9 @@ struct Meira {
 	bool mirrored = false; // moves to the right first
 	uint8_t slash_group = 0;
 	uint8_t slash_speed = 0;
-	uint8_t slash_sprite = 0;
 	uint8_t slash_wait = 0;
 	uint8_t slashes_done = 0;
+	int last_slash = 0;
 	int bullet_speed = 0;
 	int from_x = 0, from_y = 0, to_x = 0, to_y = 0;
 	int shadow_x[3] = {}, shadow_y[3] = {}; // oldest first
@@ -824,6 +824,7 @@ struct World {
 	void meira_attack();
 	void meira_dash(int dx, int dy); // leaves a slash behind
 	bool meira_explode();
+	void slashes_draw();
 	void slashes_update();
 
 	// stage3_midboss.cpp, stage3_stones.cpp

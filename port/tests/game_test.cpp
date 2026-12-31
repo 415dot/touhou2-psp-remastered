@@ -3,6 +3,7 @@
 #include <cstdio>
 #include <cstring>
 #include <initializer_list>
+#include <iterator>
 #include <memory>
 
 #include "../src/game/world.hpp"
@@ -922,6 +923,91 @@ static void test_extra_stage() {
 	check_equal(ws->bonus.total, 567600, "extra bonus total");
 }
 
+// Meira's line: every piece starts where the one before it ended, and no piece
+// bursts before an older one, so the line never has a gap.
+static void test_meira_line() {
+	const StageData stage2 = { 1, &map, &enemies, &text };
+	for (const int attack : { 1, 2, 5 }) {
+		auto w = std::make_unique<World>(stage2, Rank::NORMAL, 1, 0, 0);
+		w->phase = Phase::PLAYING;
+		w->boss_active = true;
+		w->meira_start();
+		w->boss.y += ((attack == 1) ? 240 : 0);
+		w->meira.phase = (attack / 4);
+		w->meira.attack = (attack % 4);
+		w->boss.frame = 0;
+		int pieces = 0, gaps = 0, early = 0;
+		int last_x = 0, last_y = 0, last_wait = 0;
+		const Slash *last = nullptr;
+		for (int f = 0; f < 400; f++) {
+			bool was_free[std::size(w->meira.slashes)];
+			for (size_t i = 0; i < std::size(w->meira.slashes); i++) {
+				was_free[i] = (w->meira.slashes[i].slot != Slot::ALIVE);
+			}
+			w->player.invincible_frames = 100;
+			w->boss.frame++;
+			w->meira_attack();
+			for (size_t i = 0; i < std::size(w->meira.slashes); i++) {
+				const Slash &s = w->meira.slashes[i];
+				if (!was_free[i] || (s.slot != Slot::ALIVE)) {
+					continue;
+				}
+				if (last && (last->slot == Slot::ALIVE)) {
+					gaps += ((s.from_x != last_x) || (s.from_y != last_y));
+					last_wait = last->wait;
+					early += (s.wait < last_wait);
+				}
+				last = &s;
+				last_x = s.x;
+				last_y = s.y;
+				pieces++;
+			}
+			if (w->boss.frame == 0) {
+				break;
+			}
+			w->draw.truncate(0);
+			w->free_removed();
+			w->slashes_update();
+		}
+		check_equal((pieces > 20) ? 1 : 0, 1, "Meira draws a long line");
+		check_equal(gaps, 0, "gaps in Meira's line");
+		check_equal(early, 0, "pieces that burst before older ones");
+	}
+}
+
+// The target must still be there when the shots are fired in the next frame.
+static void test_homing_in_play() {
+	const StageData data = { 0, &map, &enemies, &text };
+	enemies.template_count = 1;
+	enemies.templates[0] = {};
+	enemies.templates[0].hp = 1000;
+	auto w = std::make_unique<World>(data, Rank::NORMAL, 1, 0, 1);
+	w->phase = Phase::PLAYING;
+	const int tops[] = { 60, 140, 100 };
+	for (int i = 0; i < 3; i++) {
+		w->enemies[i] = {};
+		w->enemies[i].slot = Slot::ALIVE;
+		w->enemies[i].x = (100 + (i * 80));
+		w->enemies[i].y = tops[i];
+	}
+	w->enemies_update();
+	check_equal(w->homing_x, 188, "homing finds the lowest enemy");
+	check_equal(w->homing_y, 148, "homing height");
+	w->player.power = 80;
+	w->player_set_shot_level();
+	w->player.left = 380;
+	bool homed = false;
+	for (int i = 0; i < 12; i++) {
+		w->enemies[1].slot = Slot::ALIVE;
+		w->step(KEY_SHOT);
+		for (const auto &s : w->shots) {
+			homed |= ((s.slot == Slot::ALIVE) && (s.sprite == 0x32) && (s.vx < -40));
+		}
+	}
+	check_equal(homed, 1, "shot B homes while playing");
+	enemies.template_count = 0;
+}
+
 int main() {
 	map.length = 20;
 	test_maths();
@@ -946,6 +1032,8 @@ int main() {
 	test_skill_calculation();
 	test_shottypes_and_bombs();
 	test_extra_stage();
+	test_meira_line();
+	test_homing_in_play();
 	std::printf("game: %s\n", failures ? "FAILED" : "ok");
 	return (failures != 0);
 }

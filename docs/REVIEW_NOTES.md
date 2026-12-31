@@ -223,3 +223,23 @@ Notes for the post-port review of each build.
 - [x] Every stage and boss emblem visually checked in PPSSPP at `59.9 fps` and well below `16 ms`.
 - [x] No game data, `TH02.DAT`, `previews/`, `port/art/`, `port/dist/`, or temporary PNGs committed to Git.
 - [x] Open gaps (real PSP hardware since Build 11 / PSP-1000, side-by-side PC-98 comparison, estimated instrument balance, future practice mode/replays) remain honestly documented above.
+
+## Build 19: review of Builds 13-18
+
+Every boss, midboss and shot type was compared with `th02_main.asm`.
+
+### Fixed
+- **Meira's line:** one joined line instead of separate 16x16 tiles. Its pieces also burst in order; in the original the first pieces after a corner burst before the last ones ahead of it, which left a gap. Hit areas are unchanged.
+- **Shot B homing never worked in play:** the target was cleared before the shots were fired. It now lasts until the next frame, like the original's, and is the lowest enemy on the screen. The midbosses of Stages 1-4 are targets too; Marisa only is without orbs.
+- **Evil Eye Sigma's lasers** stayed for 111 frames instead of 1: the sprite number `0x6F` had been taken for the duration.
+- **Mima:** her body, orbs and beam now have two thirds of the original's hit areas, like everything else. She flashes white when hit.
+- **Marisa** can be touched while she is being hit, like in the original.
+- **Emblems** of the Stones, Mima and Sigma were always shown; now only around attacks.
+
+### Tested
+- New PC tests: Meira's line has no gaps, homing during play, and Mima's second form on all four difficulties.
+- Seen in PPSSPP (59.9 fps): Meira's zigzag, V and diamond, shots B and C at full power with their bombs, the Stones, both of Mima's forms, Sigma's first and laser phases, the Bad Ending (shot A), the Good Endings of shots B and C, and Verdict to High Scores.
+
+### Not tested
+- A real PSP, and a side-by-side comparison with a PC-98 emulator.
+- The Bad Endings of shots B and C and the Good Ending of shot A were not seen in PPSSPP during this review.

@@ -146,5 +146,35 @@ int main(int argc, char **argv) {
 			}
 		}
 	}
+	// Mima's second form only comes without continues, which the bot never
+	// manages by itself, so it gets endless lives here.
+	for (int rank = 0; rank < 4; rank++) {
+		if ((only_rank >= 0) && (rank != only_rank)) {
+			continue;
+		}
+		auto world = std::make_unique<World>(stages[4], Rank(rank), 7, 0, (rank % 3));
+		long frames = 0;
+		bool second_form = false;
+		while ((world->phase != Phase::FINISHED) && (frames < 90000)) {
+			world->player.lives = 5;
+			world->player.power = 80;
+			world->player_set_shot_level();
+			const uint8_t keys = ((world->phase == Phase::PLAYING)
+				? (bot(*world) | KEY_SHOT)
+				: ((frames & 16) ? KEY_SHOT : 0)
+			);
+			world->step(keys);
+			second_form |= (world->mima.phase == 9);
+			frames++;
+		}
+		const bool ok = (
+			(world->phase == Phase::FINISHED) && second_form && !world->continues_used
+		);
+		failures += !ok;
+		std::printf(
+			"play: Mima's second form, rank %d: %s in %ld frames\n",
+			rank, (ok ? "finished" : "FAILED"), frames
+		);
+	}
 	return (failures != 0);
 }

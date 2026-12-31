@@ -132,7 +132,10 @@ def effects():
     put(128, 384, emblem_marisa())
     put(256, 0, emblem_mima())
     put(384, 0, emblem_sigma())
-    # Small pictures fit at (0, 192).
+    # A straight piece of a line, soft on its long sides only.
+    x, y = grid(16, 16)
+    put(0, 192, np.clip((0.9 - np.abs(y)) * 5, 0, 1))
+    # More small pictures fit at (16, 192).
     write("effects.bin", swizzle((sheet * 255).round().astype(np.uint8)))
     Image.fromarray((sheet * 255).astype(np.uint8)).save(PREVIEW / "effects.png")
 
