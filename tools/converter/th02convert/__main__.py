@@ -2,9 +2,9 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import ConvertError, archive, driver, hdi, images, pack, program, script, sound, stages
-
-DATA_FILE = "TH02.DAT"
+from . import (
+    ConvertError, archive, driver, hdi, images, install, pack, program, script, sound, stages,
+)
 
 
 def write_previews(files, folder):
@@ -73,12 +73,27 @@ def stage_entries(number, files, title, music_titles):
     }
 
 
-def convert(source, output, previews=None):
+def print_progress():
+    last = None
+
+    def report(_fraction, text):
+        nonlocal last
+        if text != last:
+            print(text)
+        last = text
+
+    return report
+
+
+def convert(source, output, previews=None, report=None):
+    """Tells [report] how far it is, from 0 to 1, and what it is doing."""
+    report = report or print_progress()
+    report(0, "Reading the disk image")
     disk = hdi.FatVolume(hdi.load_image(source)).files()
     files = archive.find_and_unpack(disk)
     main_program = program.Program(find_on_disk(disk, "MAIN.EXE"))
     music_driver = find_on_disk(disk, driver.DRIVER)
-    print(f"Read {len(files)} game files.")
+    report(0.02, f"Converting the pictures and text of {len(files)} game files")
     try:
         music_titles, stage_titles = main_program.titles()
         entries = {
@@ -124,24 +139,31 @@ def convert(source, output, previews=None):
             ))
     except KeyError as missing:
         raise ConvertError(f"The game file {missing} is missing.") from None
-    print("Converting the music. This can take a few minutes.")
-    songs, effects = sound.convert(music_driver, files)
+    text = "Converting the music. This can take a few minutes"
+    songs, effects = sound.convert(
+        music_driver, files, lambda done: report(0.05 + done * 0.8, text)
+    )
     entries["song.title"] = songs.pop("title")
     entries.update((f"effect{i}", effect) for i, effect in enumerate(effects))
     # Last, because the PSP program only loads those of the current stage.
     entries.update(songs)
-    output.mkdir(parents=True, exist_ok=True)
-    target = output / DATA_FILE
-    target.write_bytes(pack.build(entries))
-    print(f"Wrote {target} ({target.stat().st_size:,} bytes).")
+    data = pack.build(entries)
+    target = output / install.DATA_FILE
+    text = f"Writing {target} ({len(data):,} bytes)"
+    install.write_file(target, data, lambda done: report(0.85 + done * 0.14, text))
     if previews:
         print(f"Wrote {write_previews(files, previews)} preview pictures to {previews}.")
 
 
 def main():
+    if len(sys.argv) == 1:
+        from . import window
+        window.open_window(convert)
+        return 0
     parser = argparse.ArgumentParser(
         prog="python -m th02convert",
-        description="Converts your own copy of Touhou 2 for the PSP port.",
+        description="Converts your own copy of Touhou 2 for the PSP port. "
+        "Without anything behind it, a window opens.",
     )
     parser.add_argument("game", type=Path, help="your .hdi file, or the .zip it came in")
     parser.add_argument("folder", type=Path, help="the TH02PSP folder for the PSP")

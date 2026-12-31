@@ -15,15 +15,14 @@ history under the tag `build-8`.
 | Main target | PSP-2000, 3000 or Go. The user has one for testing |
 | PSP-1000 | Stay within 32 MB and check in PPSSPP. Release notes say it is untested on hardware |
 | Audience | Public release; players bring their own game ([ADR 3](adr/0003-ship-no-game-data.md)) |
-| Setup | Required Python tool: reads the `.hdi`, converts music and pictures, writes the PSP folder |
+| Setup | A setup window for Windows, or the same converter in Python: reads the `.hdi`, converts music and pictures, writes the PSP folder |
 | Music | Converted to audio by that tool |
 | Language | English only |
-| English text | Ship xJeePx's text if they agree. Until then, or if they never reply, the tool reads it from the player's patched copy |
+| English text | xJeePx's text. The converter reads it from the player's patched copy, and it is not part of a release |
 | ReC98 | Credit it; do not ask for permission first |
 | Licence | MIT for our own code. The notes say it does not cover ReC98's code |
 | AI notice | State AI help openly in the README and release posts, with a list of what was tested on a real PSP |
 | Checking | Compare with the original in an emulator, frame by frame |
-| Rest of the game | Ported by another agent from [HANDOFF.md](HANDOFF.md), then reviewed |
 | First milestone | Title screen, one character, Stage 1 and Rika on the PSP |
 
 ## Modern version
@@ -52,16 +51,17 @@ history under the tag `build-8`.
 | Saved | The five best scores of each difficulty, and settings, in `TH02.SAV` |
 | Slow consoles | If 60 fps can't be held, effects are reduced first. The game's speed never changes |
 | Logo, icon and XMB music | Team Shanghai Alice's logo and cover from SteamGridDB, and the title theme made from the player's game. Not in the Git history |
+| Credit | "PSP port by 415." on the Settings page. The title screen stays as it was |
 | Later | Practice mode and replays |
 
 ## Consequences to keep in mind
 
-- **The logo, icon, background and XMB music are not ours.** They are inside `EBOOT.PBP`, so a release that contains them
-  publishes Team Shanghai Alice's work. The program also builds without them. This has to be decided before the first release.
+- **The logo, icon, background and XMB music are not ours.** They are inside the released
+  `EBOOT.PBP`, which 415. decided for version 1.0. The program also builds without them.
 
 - **ReC98 has no stated licence.** Publishing code based on it without asking carries a risk that the maintainer objects. This was a deliberate choice.
 - **GPL code stays out of the PSP program.** That excludes both Touhou 6 ports and psp-pmdvis. The Touhou 7 port (CC0) and the Touhou 8 and 10 ports (MIT) are usable.
-- **The converter stays plain Python.** It runs the music driver from the player's own disk image and calculates the sound chip's output itself, in about 15 seconds. No GPL code is involved.
+- **The converter stays plain Python.** It runs the music driver from the player's own disk image and calculates the sound chip's output itself, in one or two minutes. No GPL code is involved.
 
 ## To check during the work
 

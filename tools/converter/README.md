@@ -3,8 +3,19 @@
 Turns your own copy of Touhou 2 into `TH02.DAT`, the data file the PSP port reads. It needs Python 3 and nothing else.
 Your game file is only read, never changed.
 
-```powershell
-cd F:\PSP_PORT\tools\converter; python -m th02convert "path\to\your game.hdi" F:\PSP_PORT\port\dist\TH02PSP
+## Use
+
+On Windows, `Touhou2Setup.exe` from the [releases](https://github.com/Aischii/touhou2-psp-remastered/releases/latest) is
+this converter with a window. Elsewhere, start the same window with Python:
+
+```bash
+python3 tools/converter/setup.pyw
+```
+
+Without a window, from this folder:
+
+```bash
+python3 -m th02convert "Touhou 2.hdi" /path/to/memory-stick/PSP/GAME/TH02PSP
 ```
 
 The first path can be the `.hdi` file or the `.zip` it came in. Add `--previews FOLDER` to save the game's pictures as PNG files.
@@ -20,13 +31,12 @@ The first path can be the `.hdi` file or the `.zip` it came in. Add `--previews 
 | `.bft`, `.bbt`, `.bmt`, `.btt` | Sprites | Done |
 | `.mpn`, `.map`, `.dt1` | Stage tiles, map sections and their order | Done, enemies included |
 | `.rgb` | Palettes | Done |
-| `.m`, `.efc` | Music and sound effects | Songs of the title and Stages 1 to 4, all 19 effects |
-| `.txt` | Dialogue | Stages 1 to 4, broken into even lines by `script.py`. The other stages are read correctly, too |
+| `.m`, `.efc` | Music and sound effects | All songs, all 19 effects |
+| `.txt` | Text | Dialogue of every stage, broken into even lines by `script.py`, and the endings |
 | `MAIN.EXE` | Stage and song titles, small pictures | Done |
 | `.rec` | Demo recordings | Unpacked, not converted |
 
-`TH02.DAT` holds the title picture and everything Stages 1 to 4 need. Converting takes about 40 seconds on a fast PC, most
-of it for the music.
+Converting takes one or two minutes on a fast PC, most of it for the music. `TH02.DAT` is about 72 MB.
 
 ## How the music is made
 
@@ -44,8 +54,14 @@ Run the converter again whenever the PSP program says the file is from another v
 
 ## Tests
 
-```powershell
-python F:\PSP_PORT\tools\converter\tests\test_convert.py
+```bash
+python3 -m unittest discover -s tools/converter/tests
 ```
 
 They use made-up data, so no game files are needed.
+
+## The Windows program
+
+GitHub builds `Touhou2Setup.exe` from `setup.pyw` with PyInstaller, as written in
+[build-setup.yml](../../.github/workflows/build-setup.yml). Its parts are `window.py` (what you see) and `install.py`
+(finding the PSP, copying, checking and updating). The icon is drawn by `tools/art/make_setup_icon.py`.

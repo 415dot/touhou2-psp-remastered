@@ -9,7 +9,9 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from th02convert import ConvertError, adpcm, archive, chip, hdi, images, pack, script, sound, stages, x86
+from th02convert import (
+    ConvertError, adpcm, archive, chip, hdi, images, install, pack, script, sound, stages, x86,
+)
 
 
 def archive_with(name, packed, unpacked_size, kind):
@@ -237,6 +239,69 @@ class StageTest(unittest.TestCase):
         self.assertEqual(len(small), 64 + (256 // 2) * 216)
         wide = pack.bomb_picture_entry(images.Picture(384, 232, bytes(384 * 232)))
         self.assertEqual(len(wide), 64 + (512 // 2) * 232)
+
+
+class InstallTest(unittest.TestCase):
+    def setUp(self):
+        temporary = tempfile.TemporaryDirectory()
+        self.addCleanup(temporary.cleanup)
+        self.stick = Path(temporary.name)
+        (self.stick / "PSP" / "GAME").mkdir(parents=True)
+        self.folder = self.stick / "PSP" / "GAME" / "TH02PSP"
+
+    def test_finds_the_memory_stick(self):
+        other = self.stick / "PSP"
+        self.assertEqual(install.find_psp([other, self.stick]), self.stick)
+        self.assertIsNone(install.find_psp([other]))
+
+    def test_every_choice_on_the_stick_leads_to_one_folder(self):
+        for chosen in (
+            self.stick, self.stick / "PSP", self.stick / "PSP" / "GAME", self.folder,
+        ):
+            self.assertEqual(install.target_folder(chosen), self.folder)
+
+    def test_check_explains_and_repairs(self):
+        program = self.stick / "download.pbp"
+        program.write_bytes(b"\0PBP and the rest")
+        results = install.check_and_fix(self.folder, program)
+        self.assertEqual([good for good, _ in results], [True, False])
+        self.assertEqual((self.folder / "EBOOT.PBP").read_bytes(), program.read_bytes())
+
+        # Copied to the top of the stick instead of PSP/GAME.
+        wrong = self.stick / "TH02PSP" / "TH02.DAT"
+        install.write_file(wrong, pack.build({"title": b"abc" * 50}))
+        results = install.check_and_fix(self.folder)
+        self.assertEqual([good for good, _ in results], [True, True])
+
+    def test_finds_bad_data_files(self):
+        path = self.stick / "TH02.DAT"
+        good = pack.build({"title": b"abc" * 50})
+        old = good[:8] + bytes([pack.VERSION - 1]) + good[9:]
+        for data, word in (
+            (b"", "damaged"), (b"x" * 99, "damaged"), (good[:20], "damaged"),
+            (good[:-70], "incomplete"), (old, "another version"),
+        ):
+            path.write_bytes(data)
+            self.assertIn(word, install.data_problem(path))
+        path.write_bytes(good)
+        self.assertIsNone(install.data_problem(path))
+
+    def test_a_stopped_copy_keeps_the_old_file(self):
+        path = self.stick / "TH02.DAT"
+        path.write_bytes(b"old")
+
+        def stop(_done):
+            raise ConvertError("stop")
+
+        with self.assertRaises(ConvertError):
+            install.write_file(path, b"new", stop)
+        self.assertEqual(path.read_bytes(), b"old")
+        self.assertEqual([p.name for p in self.stick.iterdir() if p.is_file()], ["TH02.DAT"])
+
+    def test_compares_versions(self):
+        number = install.version_number
+        self.assertLess(number("v1.0"), number("v1.0.1"))
+        self.assertLess(number("v1.9"), number("v1.10"))
 
 
 class CpuTest(unittest.TestCase):

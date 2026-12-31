@@ -58,7 +58,3 @@ The Touhou ports share one pattern: start from decompiled source, replace only t
   They forbid using material extracted from official games, and they limit where fan works may be distributed.
 - They do not address source ports directly. **Inference:** a public release should contain no game data and should read the player's own copy.
 - GPL code, such as psp-pmdvis, makes a distributed program that includes it GPL as well. MIT and CC0 code does not.
-
-## Reddit
-
-Covered separately in [reddit-findings.md](reddit-findings.md).

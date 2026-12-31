@@ -182,51 +182,62 @@ def clip_entry(data, samples, loop_start, channels):
     return struct.pack("<2IiI", RATE, samples, loop_start, channels) + data
 
 
-def convert(program, files):
+def convert(program, files, progress=lambda done: None):
     """Returns the clip of every song, by name, and those of the effects."""
     for name in [*SONGS.values(), EFFECTS]:
         if name not in files:
             raise ConvertError(f"The game's file {name} is missing.")
-    with ProcessPoolExecutor(os.cpu_count()) as pool:
-        effects = [
-            pool.submit(_render_effect, program, files[EFFECTS], number)
-            for number in range(EFFECT_COUNT)
+    # Windows can't wait for more than 61 processes.
+    pool = ProcessPoolExecutor(min(os.cpu_count() or 1, 61))
+    try:
+        return _convert(pool, program, files, progress)
+    finally:
+        pool.shutdown(cancel_futures=True)
+
+
+def _convert(pool, program, files, progress):
+    effects = [
+        pool.submit(_render_effect, program, files[EFFECTS], number)
+        for number in range(EFFECT_COUNT)
+    ]
+    records = {
+        name: pool.submit(record_song, program, files[file])
+        for name, file in SONGS.items()
+    }
+    rendering = {}
+    for at, (name, record) in enumerate(records.items()):
+        writes, start, end = record.result()
+        samples = round(end * RATE)
+        writes = [w for w in writes if w[0] <= end]
+        rendering[name] = round(start * RATE), samples, [
+            pool.submit(render_part, writes, part, samples)
+            for part in range(PARTS)
         ]
-        records = {
-            name: pool.submit(record_song, program, files[file])
-            for name, file in SONGS.items()
-        }
-        rendering = {}
-        for name, record in records.items():
-            writes, start, end = record.result()
-            samples = round(end * RATE)
-            writes = [w for w in writes if w[0] <= end]
-            rendering[name] = round(start * RATE), samples, [
-                pool.submit(render_part, writes, part, samples)
-                for part in range(PARTS)
-            ]
-        mixing = {}
-        for name, (start, samples, parts) in rendering.items():
-            parts = [part.result() for part in parts]
-            parts = [
-                (place, part)
-                for place, part in zip(places(parts) + [None], parts)
-                if part is not None
-            ]
-            mixing[name] = start, samples, [
-                pool.submit(
-                    _mix_and_encode,
-                    [(place, p[max(0, at - WARM_UP):at + SEGMENT]) for place, p in parts],
-                    min(at, WARM_UP),
-                )
-                for at in range(0, samples, SEGMENT)
-            ]
-        songs = {}
-        for name, (start, samples, pieces) in mixing.items():
-            data = b"".join(piece.result() for piece in pieces)
-            songs[name] = clip_entry(data, samples, start, 2)
-        clips = []
-        for effect in effects:
-            data, samples = effect.result()
-            clips.append(clip_entry(data, samples, -1, 1))
+        progress(0.3 * (at + 1) / len(records))
+    mixing = {}
+    for done, (name, (start, samples, parts)) in enumerate(rendering.items()):
+        parts = [part.result() for part in parts]
+        parts = [
+            (place, part)
+            for place, part in zip(places(parts) + [None], parts)
+            if part is not None
+        ]
+        mixing[name] = start, samples, [
+            pool.submit(
+                _mix_and_encode,
+                [(place, p[max(0, at - WARM_UP):at + SEGMENT]) for place, p in parts],
+                min(at, WARM_UP),
+            )
+            for at in range(0, samples, SEGMENT)
+        ]
+        progress(0.3 + 0.4 * (done + 1) / len(rendering))
+    songs = {}
+    for name, (start, samples, pieces) in mixing.items():
+        data = b"".join(piece.result() for piece in pieces)
+        songs[name] = clip_entry(data, samples, start, 2)
+        progress(0.7 + 0.3 * len(songs) / len(mixing))
+    clips = []
+    for effect in effects:
+        data, samples = effect.result()
+        clips.append(clip_entry(data, samples, -1, 1))
     return songs, clips

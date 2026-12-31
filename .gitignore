@@ -14,3 +14,6 @@ __pycache__/
 # The logo, cover art and music belong to Team Shanghai Alice.
 /port/art/
 /tools/ReC98/
+/tools/converter/build/
+/tools/converter/dist/
+*.spec

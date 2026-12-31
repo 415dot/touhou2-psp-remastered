@@ -9,7 +9,7 @@ The PC-98 release of Touhou 2, in the form the player supplies.
 _Avoid_: ROM, base game
 
 **Port**:
-The PSP program this project makes. It contains no game data from the Original.
+The PSP program this project makes. The Original's data comes from the player's copy.
 _Avoid_: Emulator, remake, demake
 
 **Disk image**:

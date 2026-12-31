@@ -280,6 +280,10 @@ void Title::draw_settings() const {
 	static constexpr const char *EFFECTS[3] = { "Automatic", "Full", "Reduced" };
 	const save::Settings &s = saved.settings;
 	paint::outlined(FONT_LARGE, 24, 28, paint::YELLOW, "Settings");
+	paint::outlined(
+		FONT_SMALL, (layout::SCREEN_W - 24), 42, paint::DIM, "PSP port by 415.",
+		Align::RIGHT
+	);
 	for (int i = 0; i < SETTINGS; i++) {
 		const int y = (78 + (i * 28));
 		const uint32_t color = ((i == selection) ? paint::WHITE : paint::FADED);
