@@ -177,9 +177,12 @@ void Title::draw_scores() const {
 			FONT_MEDIUM, 176, y, (fresh ? paint::YELLOW : paint::WHITE),
 			((long(s.score) * 10) + ((s.continues > 9) ? 9 : s.continues))
 		);
+		std::snprintf(
+			line, sizeof(line), (s.cleared ? "Cleared Stage %d" : "Fell in Stage %d"),
+			(s.stage + 1)
+		);
 		paint::outlined(
-			FONT_SMALL, 214, (y + 3), (s.cleared ? 0xFF90E8A0 : paint::DIM),
-			(s.cleared ? "Cleared Stage 1" : "Fell in Stage 1")
+			FONT_SMALL, 214, (y + 3), (s.cleared ? 0xFF90E8A0 : paint::DIM), line
 		);
 		if (s.year) {
 			std::snprintf(line, sizeof(line), "%04d-%02d-%02d", s.year, s.month, s.day);

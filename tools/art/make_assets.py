@@ -42,10 +42,10 @@ def write(name, data):
     print(f"{name}: {len(data)} bytes")
 
 
-# Effects: one 256x256 texture that only holds brightness.
+# Effects: one 256x512 texture that only holds brightness.
 
 def effects():
-    sheet = np.zeros((256, 256))
+    sheet = np.zeros((512, 256))
 
     def grid(w, h):
         y, x = np.mgrid[0:h, 0:w]
@@ -126,52 +126,163 @@ def effects():
     r = np.hypot(x, y) - 59.5
     put(192, 64, np.clip(2.1 - np.abs(r), 0, 1))
     put(128, 128, np.clip(1.15 - np.abs(np.abs(r) - 2.4), 0, 1))
+    put(0, 256, emblem_rika())
+    put(128, 256, emblem_meira())
+    # There is room for two more emblems at (0, 384) and (128, 384), and for
+    # small pictures at (0, 192).
     write("effects.bin", swizzle((sheet * 255).round().astype(np.uint8)))
     Image.fromarray((sheet * 255).astype(np.uint8)).save(PREVIEW / "effects.png")
 
 
-# Letters: three sizes in one 512x256 texture with 16 levels.
+# What appears behind a boss when it attacks. Each boss has its own.
+
+def emblem(draw_shapes):
+    """[draw_shapes] gets a pen, and a function that turns polar positions into
+    places on the paper. The radius goes from 0 to 1, one turn is 1."""
+    size = 128 * SCALE
+    image = Image.new("L", (size, size))
+    c = size / 2
+
+    def at(radius, turn):
+        a = turn * math.tau
+        return c + math.cos(a) * radius * c, c + math.sin(a) * radius * c
+
+    def circle(d, radius, width, value):
+        r = radius * c
+        box = (c - r, c - r, c + r, c + r)
+        if width:
+            d.ellipse(box, outline=value, width=round(width * SCALE))
+        else:
+            d.ellipse(box, fill=value)
+
+    draw_shapes(ImageDraw.Draw(image), at, circle)
+    return np.asarray(down(image)) / 255
+
+
+def emblem_rika():
+    """A cogwheel, for an engineer."""
+    TEETH = 12
+
+    def shapes(d, at, circle):
+        outline = []
+        for i in range(TEETH):
+            for turn, radius in ((-0.30, 0.82), (-0.18, 0.97), (0.18, 0.97), (0.30, 0.82)):
+                outline.append(at(radius, (i + turn) / TEETH))
+        d.polygon(outline, fill=70)
+        d.line(outline + outline[:2], fill=255, width=round(1.8 * SCALE), joint="curve")
+        circle(d, 0.72, 1.2, 230)
+        circle(d, 0.64, 0, 0)
+        for i in range(6):  # spokes
+            side = 0.012
+            d.polygon([
+                at(0.22, i / 6 - side * 2.2), at(0.68, i / 6 - side),
+                at(0.68, i / 6 + side), at(0.22, i / 6 + side * 2.2),
+            ], fill=150)
+        circle(d, 0.27, 0, 90)
+        circle(d, 0.27, 1.6, 255)
+        circle(d, 0.12, 0, 0)
+        circle(d, 0.12, 1.4, 255)
+        for i in range(TEETH):  # rivets
+            x, y = at(0.775, i / TEETH)
+            r = 1.5 * SCALE
+            d.ellipse((x - r, y - r, x + r, y + r), fill=255)
+
+    return emblem(shapes)
+
+
+def emblem_meira():
+    """Three blades around a flower, inside a circle drawn with a brush."""
+    def shapes(d, at, circle):
+        # The brush starts wide and runs dry.
+        steps = 240
+        for i in range(steps):
+            part = i / steps
+            x, y = at(0.93 + 0.015 * math.sin(part * 9), part * 0.93)
+            r = (0.4 + 2.4 * (1 - part) ** 0.7) * SCALE
+            value = round(255 - 90 * part)
+            d.ellipse((x - r, y - r, x + r, y + r), fill=value)
+        for blade in range(3):
+            edge, back = [], []
+            for i in range(41):
+                part = i / 40
+                turn = blade / 3 + part * 0.36
+                radius = 0.80 - 0.42 * part ** 1.5
+                width = 0.105 * math.sin(math.pi * min(1, part * 0.92 + 0.08)) ** 0.8
+                edge.append(at(radius, turn))
+                back.append(at(radius - width, turn))
+            d.polygon(edge + back[::-1], fill=110)
+            d.line(edge, fill=255, width=round(1.7 * SCALE), joint="curve")
+        for petal in range(5):
+            turn = petal / 5 - 0.25
+            d.polygon([
+                at(0.05, turn), at(0.17, turn - 0.075), at(0.255, turn - 0.045),
+                at(0.215, turn), at(0.255, turn + 0.045), at(0.17, turn + 0.075),
+            ], fill=235)
+
+    return emblem(shapes)
+
+
+# Letters: three sizes in one 512x512 texture with 16 levels.
 
 def fonts(mincho):
-    faces = [
-        ("SMALL", ImageFont.truetype(mincho, 11.7)),
-        ("MEDIUM", ImageFont.truetype(mincho, 16)),
-        ("LARGE", ImageFont.truetype(mincho, 27)),
-    ]
-    sheet = Image.new("L", (512, 256))
-    d = ImageDraw.Draw(sheet)
+    """Letters are placed in quarters of a pixel, or the gaps between them would
+    look uneven at these sizes. Every quarter has pictures of its own."""
+    PHASES = 4
+    ADVANCE_UNIT = 64
+    exact = ImageFont.truetype(mincho, 1000)
+    # Larger letters need fewer different pictures.
+    faces = [("SMALL", 11.7, 4), ("MEDIUM", 16, 4), ("LARGE", 27, 2)]
+    sheet = Image.new("L", (512, 512))
     x = y = 0
     lines = [
         "// Made by tools/art/make_assets.py.", "#pragma once", "",
         "#include <cstdint>", "",
-        "struct Glyph { uint16_t u; uint8_t v, w, h; int8_t left, top; uint8_t advance; };",
-        "struct Font { int line; uint8_t digit_advance; Glyph glyphs[95]; };", "",
+        "struct Glyph { uint16_t u, v; uint8_t w, h; int8_t left, top; };",
+        "constexpr int FONT_PHASES = %d; // positions within a pixel" % PHASES,
+        "constexpr int FONT_ADVANCE_UNIT = %d; // of a pixel" % ADVANCE_UNIT,
+        "struct Font {", "\tint line;", "\tuint8_t digit_advance; // in pixels",
+        "\tuint16_t advances[95];", "\tGlyph glyphs[FONT_PHASES][95];", "};", "",
     ]
-    for name, font in faces:
-        ascent, descent = font.getmetrics()
-        glyphs = []
-        row = 0
-        for code in range(32, 127):
-            c = chr(code)
-            left, top, right, bottom = font.getbbox(c)
-            w, h = max(0, right - left), max(0, bottom - top)
-            if x + w + 1 > 512:
-                x, y, row = 0, y + row + 1, 0
-            assert y + h <= 256, "the letters do not fit"
-            d.text((x - left, y - top), c, 255, font)
-            glyphs.append((x, y, w, h, left, top, round(font.getlength(c))))
-            x += w + 1
-            row = max(row, h)
-        x, y = 0, y + row + 1
+    for name, size, pictures in faces:
+        font = ImageFont.truetype(mincho, size)
         # Line things up at the height of the capital letters.
         cap = font.getbbox("H")[1]
-        digits = max(g[6] for g in glyphs[16:26])
-        lines.append(f"constexpr Font FONT_{name} = {{ {font.getbbox('H')[3] - cap}, {digits}, {{")
-        lines += [
-            f"\t{{ {u}, {v}, {w}, {h}, {l}, {t - cap}, {a} }}," for u, v, w, h, l, t, a in glyphs
+        advances = [
+            exact.getlength(chr(code)) * size / 1000 for code in range(32, 127)
         ]
-        lines += ["} };", ""]
-    print("letters use", y, "of 256 rows")
+        # The typeface's own space is so narrow that words run together when small.
+        advances[0] = max(advances[0], size * 0.37)
+        phases = []
+        row = 0
+        for phase in range(pictures):
+            glyphs = []
+            for code in range(32, 127):
+                letter = Image.new("L", (64, 64))
+                ImageDraw.Draw(letter).text((16 + phase / pictures, 8), chr(code), 255, font)
+                left, top, right, bottom = letter.getbbox() or (16, 8, 16, 8)
+                w, h = right - left, bottom - top
+                if x + w + 1 > 512:
+                    x, y, row = 0, y + row + 1, 0
+                assert y + h <= 512, "the letters do not fit"
+                sheet.paste(letter.crop((left, top, right, bottom)), (x, y))
+                glyphs.append((x, y, w, h, left - 16, top - 8 - cap))
+                x += w + 1
+                row = max(row, h)
+            phases.append(glyphs)
+        x, y = 0, y + row + 1
+        digits = max(round(a) for a in advances[16:26])
+        lines.append(f"constexpr Font FONT_{name} = {{")
+        lines.append(f"\t{font.getbbox('H')[3] - cap}, {digits}, {{")
+        units = [str(round(a * ADVANCE_UNIT)) for a in advances]
+        lines += [f"\t\t{', '.join(units[i:i + 16])}," for i in range(0, 95, 16)]
+        lines.append("\t}, {")
+        for phase in range(PHASES):
+            glyphs = phases[phase * pictures // PHASES]
+            lines.append("\t\t{")
+            lines += [f"\t\t\t{{ {', '.join(map(str, g))} }}," for g in glyphs]
+            lines.append("\t\t},")
+        lines += ["\t}", "};", ""]
+    print("letters use", y, "of 512 rows")
     pixels = np.asarray(sheet).astype(int)
     levels = ((pixels + 8) // 17).astype(np.uint8)
     write("fonts.bin", swizzle(levels[:, ::2] | levels[:, 1::2] << 4))

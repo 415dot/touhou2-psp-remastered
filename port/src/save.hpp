@@ -14,8 +14,9 @@ struct Score {
 	uint16_t year;
 	uint8_t month, day;
 	uint8_t continues;
-	uint8_t cleared;
-	uint8_t padding[2];
+	uint8_t cleared; // the stage below
+	uint8_t stage; // the last one, from 0
+	uint8_t padding;
 };
 
 enum class EffectLevel : uint8_t { AUTOMATIC, FULL, REDUCED };

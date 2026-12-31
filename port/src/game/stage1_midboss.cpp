@@ -1,72 +1,6 @@
-#include <initializer_list>
-
 #include "world.hpp"
 
-namespace {
-
-constexpr int HP = 300;
-
-}
-
-constexpr int RIKA_HP = 2260;
-
-float World::boss_health() const {
-	if (boss.defeated) {
-		return 0;
-	}
-	const int hp = (boss_active ? RIKA_HP : HP);
-	const int left = (hp - boss.damage);
-	return ((left < 0) ? 0 : (float(left) / hp));
-}
-
-void World::boss_draw_circle(int center_x, int center_y) {
-	constexpr int FRAMES_TO_APPEAR = 40;
-	if (boss.circle_frame < 10000) {
-		boss.circle_frame++;
-	}
-	const int n = boss.circle_frame;
-	const float grown = ((n < FRAMES_TO_APPEAR) ? (float(n) / FRAMES_TO_APPEAR) : 1);
-	const float breath = ((sin256((stage_frame * 2) & 0xFF) * 6) / 256);
-	const float size = ((330 - (130 * grown)) + breath);
-	const int turn = int(stage_frame * 180);
-	draw.tint(
-		EFFECT_GLOW, center_x, center_y, (size * 1.3f), (size * 1.3f),
-		rgba(0x300020, int(110 * grown))
-	);
-	draw.tint(
-		EFFECT_CIRCLE, center_x, center_y, size, size, rgba(0x901030, int(170 * grown)),
-		turn
-	);
-	draw.light(
-		EFFECT_CIRCLE, center_x, center_y, (size * 0.96f), (size * 0.96f),
-		rgba(0xFFB860, int(120 * grown)), -turn
-	);
-
-	// What is left of its health. Fills up while the circle appears, and then
-	// empties clockwise from the top.
-	// The midboss is close to the top of the screen, where a larger one would be
-	// cut off.
-	const float ring = (boss_active ? 148 : 108);
-	const float ring_line = (ring * 0.465f); // from the center to the line
-	draw.health_ring(
-		center_x, center_y, ring, (boss_health() * grown), int(255 * grown)
-	);
-	if (boss_active) {
-		// Where Rika changes her attack.
-		for (const int damage : { 700, 1400 }) {
-			const float angle = ((damage * 6.2831853f) / RIKA_HP);
-			const float x = (center_x + (ring_line * __builtin_sinf(angle)));
-			const float y = (center_y - (ring_line * __builtin_cosf(angle)));
-			// A line across the ring. Dots would look like bullets.
-			draw.tint(
-				EFFECT_STREAK, x, y, 18, 7, rgba(0xFFF050, int(255 * grown)),
-				int(((damage * 65536) / RIKA_HP) + (65536 / 4))
-			);
-		}
-	}
-}
-
-void World::midboss_update() {
+void World::stage1_midboss_update() {
 	constexpr int W = 64;
 	constexpr int H = 96;
 	constexpr int PROGRESS_LEAVE = 0xB8;
@@ -111,7 +45,7 @@ void World::midboss_update() {
 		}
 		return;
 	}
-	boss_draw_circle((boss.x + (W / 2)), (boss.y + (H / 2)));
+	boss_draw_health((boss.x + (W / 2)), (boss.y + (H / 2)));
 
 	const int bullet_x = (boss.x + 28);
 	const int bullet_y = (boss.y + 88);
@@ -135,7 +69,7 @@ void World::midboss_update() {
 		// Quirk: the position in video memory counts here, so there are times
 		// when the midboss can't be defeated.
 		const int vram_y = ((boss.y + scroll_line) % SCREEN_ROLL_H);
-		if ((boss.damage > HP) && (vram_y < 304)) {
+		if ((boss.damage > STAGE_RULES[0].midboss_hp) && (vram_y < 304)) {
 			sounds.play(SOUND_MISS);
 			score_delta += 10000;
 			boss.defeated = true;

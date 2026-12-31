@@ -53,19 +53,22 @@ static_assert(sizeof(EnemyWave) == 52);
 struct StageEnemies {
 	uint32_t template_count;
 	uint32_t wave_count;
-	EnemyTemplate templates[32];
-	EnemyWave waves[256];
+	EnemyTemplate templates[48];
+	EnemyWave waves[320];
 };
-static_assert(sizeof(StageEnemies) == (8 + (32 * 92) + (256 * 52)));
+static_assert(sizeof(StageEnemies) == (8 + (48 * 92) + (320 * 52)));
 
 struct StageText {
 	char title[40];
 	char music_titles[2][40]; // stage, boss
+	// A second line that starts with INTRODUCTION is shown next to the name.
+	static constexpr char INTRODUCTION = '@';
 	char dialogue[64][2][40];
 };
 static_assert(sizeof(StageText) == (120 + 5120));
 
 struct StageData {
+	int number; // from 0, like in the original
 	const StageMap *map;
 	const StageEnemies *enemies;
 	const StageText *text;

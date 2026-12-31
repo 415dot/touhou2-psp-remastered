@@ -11,6 +11,10 @@ public:
 	// Returns false if TH02.DAT misses one of the pictures.
 	bool init();
 
+	// Uses the pictures of this stage, counted from 0. Returns false if one is
+	// missing.
+	bool set_stage(int number);
+
 	// Call between sceGuStart() and sceGuFinish(). [screen_buffer] is the
 	// buffer that drawing goes back to afterwards. [passed] is how much of the
 	// time until the next frame of the game has passed, from 0 to 1. Things are

@@ -1,4 +1,4 @@
-// Plays Stage 1 from start to end with the player's own data, if it was
+// Plays all stages from start to end with the player's own data, if it was
 // converted already. A simple bot shoots, dodges and bombs.
 #include <cstdio>
 #include <cstdlib>
@@ -67,13 +67,18 @@ static uint8_t bot(const World &world) {
 }
 
 int main(int argc, char **argv) {
-	StageData data;
+	StageData stages[STAGES];
 	if (
-		(argc < 2) || (data_file::load(argv[1]) != data_file::Status::OK) ||
-		!data_file::stage(data)
+		(argc < 2) || (data_file::load(argv[1]) != data_file::Status::OK)
 	) {
 		std::printf("play: skipped, no converted game\n");
 		return 0;
+	}
+	for (int i = 0; i < STAGES; i++) {
+		if (!data_file::stage(i, stages[i])) {
+			std::printf("play: FAILED, no stage %d\n", (i + 1));
+			return 1;
+		}
 	}
 	int failures = 0;
 	const int only_rank = ((argc > 2) ? std::atoi(argv[2]) : -1);
@@ -82,47 +87,52 @@ int main(int argc, char **argv) {
 			continue;
 		}
 		for (unsigned int seed = 1; seed <= 3; seed++) {
-			auto world = std::make_unique<World>(data, Rank(rank), seed, 0);
-			long frames = 0;
-			int most_commands = 0;
-			int phases = 0;
-			Phase before = world->phase;
-			while ((world->phase != Phase::FINISHED) && (frames < 60000)) {
-				uint8_t keys = 0;
-				if (world->phase == Phase::PLAYING) {
-					// The last one never dodges, but bombs now and then.
-					keys = ((seed < 3)
-						? (bot(*world) | KEY_SHOT)
-						: (KEY_SHOT | (((frames % 900) == 0) ? KEY_BOMB : 0))
-					);
-				} else if (world->phase == Phase::GAME_OVER) {
-					world->continue_game();
-				} else {
-					keys = ((frames & 16) ? KEY_SHOT : 0);
+			auto world = std::make_unique<World>(stages[0], Rank(rank), seed, 0);
+			for (int stage = 0; stage < STAGES; stage++) {
+				if (stage) {
+					world = std::make_unique<World>(stages[stage], seed, *world);
 				}
-				world->step(keys);
-				frames++;
-				if (world->draw.count() > most_commands) {
-					most_commands = world->draw.count();
+				long frames = 0;
+				int most_commands = 0;
+				int phases = 0;
+				Phase before = world->phase;
+				while ((world->phase != Phase::FINISHED) && (frames < 60000)) {
+					uint8_t keys = 0;
+					if (world->phase == Phase::PLAYING) {
+						// The last one never dodges, but bombs now and then.
+						keys = ((seed < 3)
+							? (bot(*world) | KEY_SHOT)
+							: (KEY_SHOT | (((frames % 900) == 0) ? KEY_BOMB : 0))
+						);
+					} else if (world->phase == Phase::GAME_OVER) {
+						world->continue_game();
+					} else {
+						keys = ((frames & 16) ? KEY_SHOT : 0);
+					}
+					world->step(keys);
+					frames++;
+					if (world->draw.count() > most_commands) {
+						most_commands = world->draw.count();
+					}
+					if (world->phase != before) {
+						before = world->phase;
+						phases++;
+					}
 				}
-				if (world->phase != before) {
-					before = world->phase;
-					phases++;
-				}
+				const bool ok = (
+					(world->phase == Phase::FINISHED) && (world->palette.tone == 100) &&
+					(world->slowdown == 1) && (most_commands < DrawList::CAPACITY)
+				);
+				failures += !ok;
+				std::printf(
+					"play: stage %d rank %d seed %u: %s in %ld frames, score %d0, %d misses, "
+					"%d bombs, %d continues, %d point items, bonus %d, "
+					"%d draw commands\n",
+					(stage + 1), rank, seed, (ok ? "finished" : "FAILED"), frames, int(world->score),
+					world->stage_misses, world->stage_bombs, world->continues_used,
+					world->point_items, world->bonus.total, most_commands
+				);
 			}
-			const bool ok = (
-				(world->phase == Phase::FINISHED) && (world->palette.tone == 100) &&
-				(world->slowdown == 1) && (most_commands < DrawList::CAPACITY)
-			);
-			failures += !ok;
-			std::printf(
-				"play: rank %d seed %u: %s in %ld frames, score %d0, %d misses, "
-				"%d bombs, %d continues, %d point items, bonus %d, "
-				"%d draw commands\n",
-				rank, seed, (ok ? "finished" : "FAILED"), frames, int(world->score),
-				world->stage_misses, world->stage_bombs, world->continues_used,
-				world->point_items, world->bonus.total, most_commands
-			);
 		}
 	}
 	return (failures != 0);

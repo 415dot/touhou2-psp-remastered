@@ -9,35 +9,69 @@ constexpr int LINE_LENGTH = 36;
 constexpr int CHARACTERS_START = 6;
 constexpr int CHARACTERS_END = ((2 * LINE_LENGTH) + 8);
 
-// Faces of the first stage, as the order in which the converter stores them.
+// In the order of StageView's table.
 enum Face : uint8_t {
-	NEUTRAL, HUSHED, ANGRY, JOY, FROWN, FALL, CRY, SWEAT, GENJII, RIKA
+	NEUTRAL, HUSHED, ANGRY, JOY, FROWN, FALL, CRY, SWEAT, GENJII, RIKA, QUESTION,
+	FLIRTY, MEIRA, MEIRA_SWEAT
 };
-constexpr int BOXES_BEFORE_BOSS = 16;
-constexpr Face FACES[] = {
+
+constexpr Face STAGE_1_FACES[] = {
 	NEUTRAL, GENJII, CRY, GENJII, JOY, GENJII, NEUTRAL, GENJII,
 	RIKA, RIKA, FALL, FROWN, RIKA, RIKA, ANGRY, RIKA,
 
 	RIKA, RIKA, SWEAT, GENJII, HUSHED, RIKA, JOY, GENJII,
 };
-constexpr int BOXES = (sizeof(FACES) / sizeof(FACES[0]));
+constexpr Face STAGE_2_FACES[] = {
+	NEUTRAL, GENJII,
+	MEIRA, MEIRA, SWEAT, FLIRTY, MEIRA, MEIRA, FLIRTY, JOY, MEIRA_SWEAT, QUESTION,
+	MEIRA, MEIRA, GENJII, QUESTION, MEIRA, FLIRTY, JOY, MEIRA, JOY, MEIRA_SWEAT,
+	SWEAT, MEIRA_SWEAT,
+
+	JOY, QUESTION, SWEAT, JOY, GENJII, MEIRA_SWEAT, SWEAT, GENJII, QUESTION,
+	GENJII, FROWN,
+};
+
+struct Script {
+	const Face *faces;
+	int before_boss; // number of boxes
+	int all;
+	// Box at which the boss appears and its music starts, 0 for the first one,
+	// when only the music starts.
+	int appears_at;
+	int boss_x, boss_y, boss_sprite;
+};
+template <int N> constexpr int boxes(const Face (&)[N]) { return N; }
+
+constexpr Script SCRIPTS[STAGES] = {
+	{ STAGE_1_FACES, 16, boxes(STAGE_1_FACES), 0, 0, 0, 0 },
+	{ STAGE_2_FACES, 24, boxes(STAGE_2_FACES), 2, 192, 48, SPRITE_MEIRA },
+};
+
+// The screen turns white and back.
+constexpr int APPEAR_HALF_FRAMES = 17;
 
 }
 
 int World::dialogue_face() const {
-	return FACES[dialogue.box];
+	return SCRIPTS[data.number].faces[dialogue.box];
 }
 
 const char *World::dialogue_speaker() const {
 	switch (dialogue_face()) {
 	case GENJII: return "Genjii";
 	case RIKA: return "Rika";
+	case MEIRA:
+	case MEIRA_SWEAT: return "Meira";
 	default: return "Reimu";
 	}
 }
 
 void World::dialogue_start(bool after_boss) {
+	const Script &script = SCRIPTS[data.number];
 	phase = Phase::DIALOGUE;
+	if (!after_boss && (script.appears_at == 0)) {
+		music = Music::BOSS;
+	}
 	palette.tone = Palette::TONE_NORMAL;
 	shake = 0;
 	slowdown = 1;
@@ -45,8 +79,8 @@ void World::dialogue_start(bool after_boss) {
 	dialogue.part = Dialogue::Part::SLIDE_IN;
 	dialogue.after_boss = after_boss;
 	dialogue.box_left = (PLAYFIELD_RIGHT - SLIDE_SPEED);
-	dialogue.box = (after_boss ? BOXES_BEFORE_BOSS : 0);
-	dialogue.sequence_end = (after_boss ? BOXES : BOXES_BEFORE_BOSS);
+	dialogue.box = (after_boss ? script.before_boss : 0);
+	dialogue.sequence_end = (after_boss ? script.all : script.before_boss);
 	dialogue.characters = CHARACTERS_START;
 	dialogue.loops = 0;
 	dialogue.text_length[0] = dialogue.text_length[1] = 0;
@@ -92,7 +126,10 @@ bool World::dialogue_update(uint8_t keys) {
 			d.characters = CHARACTERS_START;
 			d.loops = 0;
 			d.box++;
-			if (d.box < d.sequence_end) {
+			if (d.box == SCRIPTS[data.number].appears_at) {
+				d.appear_frame = 0;
+				d.part = Dialogue::Part::BOSS_APPEARS;
+			} else if (d.box < d.sequence_end) {
 				d.part = Dialogue::Part::TYPE;
 			} else {
 				d.box--;
@@ -100,6 +137,23 @@ bool World::dialogue_update(uint8_t keys) {
 			}
 		}
 		break;
+	case Dialogue::Part::BOSS_APPEARS: {
+		const int n = ++d.appear_frame;
+		if (n == APPEAR_HALF_FRAMES) {
+			const Script &script = SCRIPTS[data.number];
+			draw.truncate(d.scene_commands);
+			draw.sprite(script.boss_x, script.boss_y, script.boss_sprite);
+			d.scene_commands = draw.count();
+			music = Music::BOSS;
+		}
+		const int white = ((n <= APPEAR_HALF_FRAMES) ? n : ((2 * APPEAR_HALF_FRAMES) - n));
+		palette.tone = (Palette::TONE_NORMAL + (white * 6));
+		if (n == (2 * APPEAR_HALF_FRAMES)) {
+			palette.tone = Palette::TONE_NORMAL;
+			d.part = Dialogue::Part::TYPE;
+		}
+		break;
+	}
 	case Dialogue::Part::SLIDE_OUT:
 		d.box_left -= SLIDE_SPEED;
 		if (d.box_left < (PLAYFIELD_LEFT - PLAYFIELD_W)) {
@@ -124,9 +178,7 @@ bool World::dialogue_update(uint8_t keys) {
 		draw.veil(left, (BOX_TOP - 4), w, 2, rgba(EDGE, 255));
 		draw.veil(left, (BOX_TOP - 1), w, 1, rgba(EDGE, 120));
 	}
-	if (
-		(d.part != Dialogue::Part::SLIDE_IN) && (d.part != Dialogue::Part::SLIDE_OUT)
-	) {
+	if (d.text_shown()) {
 		draw.veil(
 			(PLAYFIELD_LEFT + 6), (BOX_TOP + 6), 52, 52, rgba(EDGE, 255)
 		);

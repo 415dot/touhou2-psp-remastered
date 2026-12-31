@@ -13,6 +13,22 @@ struct Aim {
 	bool last;
 };
 
+struct BulletColors { uint32_t glow, edge; };
+
+BulletColors bullet_colors(const Bullet &bullet) {
+	if (bullet.pellet) {
+		return { 0xFF3C78, 0xE81450 };
+	}
+	switch (bullet.sprite) {
+	case SPRITE_BULLET_GREEN: return { 0x50E060, 0x187828 };
+	case SPRITE_BULLET_PURPLE:
+	case SPRITE_BALL_PURPLE: return { 0xC060FF, 0x7018B0 };
+	case SPRITE_BULLET_CURSE:
+	case SPRITE_BALL_RED: return { 0xFF4040, 0xB01020 };
+	default: return { 0xFFA030, 0xC04A08 };
+	}
+}
+
 Aim ring(int i, int count) {
 	return { (i * (256 / count)), false, (i >= (count - 1)) };
 }
@@ -51,7 +67,11 @@ void World::bullets_add(
 		speed = SPEED_MIN;
 	}
 
+	const uint8_t motion = ((group >= MOTIONS) ? group : 0);
 	const auto aim = [&](int i) -> Aim {
+		if (motion) {
+			return { 0, false, true };
+		}
 		// Spreads come in blocks of six: narrow, medium and wide, first without
 		// and then with aiming at the player.
 		if ((group >= 0x01) && (group <= 0x18)) {
@@ -119,11 +139,48 @@ void World::bullets_add(
 			bullet->y = to_subpixels(top);
 			bullet->vx = v.x;
 			bullet->vy = v.y;
+			bullet->motion = motion;
+			bullet->turns = 0;
 			if (a.last) {
 				bullet++;
 				break;
 			}
 		}
+	}
+}
+
+void World::bullet_move_specially(Bullet &bullet) {
+	constexpr int CHASE_SPEED = 1; // more in every frame
+	constexpr int BOUNCE_MARGIN = 8;
+	const int left = to_pixel(bullet.x);
+	const int top = to_pixel(bullet.y);
+	const auto towards = [](int from, int to) {
+		return (((from < to) - (from > to)) * CHASE_SPEED);
+	};
+	switch (bullet.motion) {
+	case MOTION_CHASE:
+		bullet.vx += towards(left, (player.center_x() - (BULLET_SIZE / 2)));
+		bullet.vy += towards(top, (player.center_y() - 16));
+		break;
+	case MOTION_BOUNCE:
+		if (
+			(left < (PLAYFIELD_LEFT + BOUNCE_MARGIN)) ||
+			(left > (PLAYFIELD_RIGHT - BULLET_SIZE - BOUNCE_MARGIN))
+		) {
+			bullet.vx = -bullet.vx;
+			bullet.turns++;
+		}
+		if (
+			(top < (PLAYFIELD_TOP + BOUNCE_MARGIN)) ||
+			(top > (PLAYFIELD_BOTTOM - BULLET_SIZE - BOUNCE_MARGIN))
+		) {
+			bullet.vy = -bullet.vy;
+			bullet.turns++;
+		}
+		if (bullet.turns > bullet_turns_max) {
+			bullet.motion = 0;
+		}
+		break;
 	}
 }
 
@@ -134,6 +191,9 @@ void World::bullets_update() {
 		}
 		bullet.x += bullet.vx;
 		bullet.y += bullet.vy;
+		if (bullet.motion) {
+			bullet_move_specially(bullet);
+		}
 		const int left = to_pixel(bullet.x);
 		const int top = to_pixel(bullet.y);
 		if (
@@ -177,13 +237,13 @@ void World::bullets_draw() {
 	each([&](const Bullet &b, float x, float y) {
 		const float size = (b.pellet ? 34 : 48);
 		draw.light(
-			EFFECT_GLOW, x, y, size, size, rgba((b.pellet ? 0xFF3C78 : 0xFFA030), 210)
+			EFFECT_GLOW, x, y, size, size, rgba(bullet_colors(b).glow, 210)
 		);
 	});
 	each([&](const Bullet &b, float x, float y) {
 		const float size = (b.pellet ? 14 : 21);
 		draw.tint(
-			EFFECT_DISC, x, y, size, size, rgba((b.pellet ? 0xE81450 : 0xC04A08), 255)
+			EFFECT_DISC, x, y, size, size, rgba(bullet_colors(b).edge, 255)
 		);
 	});
 	each([&](const Bullet &b, float, float) {

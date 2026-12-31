@@ -1,6 +1,6 @@
 # PSP program
 
-Stage 1 of the original from beginning to end: enemies, items, bombs, the midboss, Rika, dialogue, the clear bonus, music
+Stages 1 and 2 of the original from beginning to end: enemies, items, bombs, midbosses, Rika and Meira, dialogue, the clear bonus, music
 and sound, on all four difficulties. It plays and looks like the later Touhou games: 60 fps, slow movement, small hit
 areas, glowing effects, new menus, saved high scores. Reimu has shot type A only.
 
@@ -25,8 +25,8 @@ In PowerShell:
 wsl -d Ubuntu -- bash /mnt/f/PSP_PORT/port/build.sh
 ```
 
-The result is `dist/TH02PSP/EBOOT.PBP`. The script runs the PC tests first. In one of them, a simple bot plays all of
-Stage 1 on every difficulty.
+The result is `dist/TH02PSP/EBOOT.PBP`. The script runs the PC tests first. In one of them, a simple bot plays all
+stages in a row on every difficulty.
 
 ## Run on the PSP
 
@@ -35,7 +35,7 @@ Stage 1 on every difficulty.
 3. In Settings, turn "Speed numbers" on. Then choose Start and a difficulty.
 4. Move with the D-pad or the stick. Circle shoots, Cross bombs, L or R slows down, Start pauses. In
    menus Circle confirms and Cross goes back.
-5. During the fight with Rika and during a bomb, note the small numbers at the bottom right.
+5. During the boss fights and during a bomb, note the small numbers at the bottom right.
 6. "Quit" on the title screen or HOME leaves the program.
 
 A good result: about 59.9 fps, and the second number stays below 16 ms. High scores and settings are saved as `TH02.SAV`
@@ -48,7 +48,7 @@ pwsh -File F:\PSP_PORT\port\run_ppsspp.ps1
 ```
 
 It saves two screenshots to `build/` and closes the emulator. Two test builds press the buttons by
-themselves: `-Eboot F:\PSP_PORT\port\build\scripted\EBOOT.PBP` plays the whole stage at four times the speed, and
+themselves: `-Eboot F:\PSP_PORT\port\build\scripted\EBOOT.PBP` plays all stages at four times the speed, and
 `build\menus\EBOOT.PBP` goes through the menus, the pause and game over screens. Do not start two emulators in the same moment. This shows whether a build starts and draws correctly.
 Speed and memory numbers only count when they come from the real PSP.
 

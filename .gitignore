@@ -4,7 +4,7 @@
 *.DAT
 /previews/
 
-# Build output and downloaded tools
+# Build output, downloaded tools and the reference source
 /port/build/
 /port/dist/
 /tools/ppsspp/
@@ -13,3 +13,4 @@ __pycache__/
 
 # The logo, cover art and music belong to Team Shanghai Alice.
 /port/art/
+/tools/ReC98/

@@ -147,9 +147,11 @@ void hud::draw_messages(const World &world) {
 			const int alpha = ((n < 20) ? (n * 12) : ((n > 140) ? ((160 - n) * 12) : 240));
 			if (alpha > 0) {
 				const uint32_t a = (uint32_t(alpha) << 24);
+				char stage[24];
+				std::snprintf(stage, sizeof(stage), "Stage %d", (world.data.number + 1));
 				paint::outlined(
 					FONT_LARGE, VIEW_CENTER, 104, ((paint::YELLOW & 0xFFFFFF) | a),
-					"Stage 1", Align::CENTER
+					stage, Align::CENTER
 				);
 				paint::outlined(
 					FONT_MEDIUM, VIEW_CENTER, 140, ((paint::WHITE & 0xFFFFFF) | a),
@@ -166,18 +168,22 @@ void hud::draw_messages(const World &world) {
 			paint::outlined(FONT_SMALL, (x + 20), 256, paint::WHITE, title);
 		}
 	} else if (world.phase == Phase::DIALOGUE) {
-		if (
-			(world.dialogue.part != Dialogue::Part::SLIDE_IN) &&
-			(world.dialogue.part != Dialogue::Part::SLIDE_OUT)
-		) {
-			paint::text(
-				FONT_SMALL, 52, 226, paint::YELLOW, world.dialogue_speaker()
-			);
+		if (world.dialogue.text_shown()) {
+			const char *speaker = world.dialogue_speaker();
+			paint::text(FONT_SMALL, 50, 226, paint::YELLOW, speaker);
 			for (int line = 0; line < 2; line++) {
+				const char *words = text.dialogue[world.dialogue.box][line];
+				if (words[0] == StageText::INTRODUCTION) {
+					// "Old Turtle of Wisdom", next to the name.
+					paint::text(
+						FONT_SMALL, (50 + paint::width(FONT_SMALL, speaker) + 10), 226,
+						paint::DIM, (words + 1)
+					);
+					continue;
+				}
 				paint::text(
-					FONT_SMALL, 52, (241 + (line * 14)), paint::WHITE,
-					text.dialogue[world.dialogue.box][line], Align::LEFT,
-					world.dialogue.text_length[line]
+					FONT_SMALL, 50, (241 + (line * 14)), paint::WHITE, words,
+					Align::LEFT, world.dialogue.text_length[line]
 				);
 			}
 		}

@@ -1,6 +1,7 @@
-// Title screen, then Stage 1.
+// Title screen, then the stages.
 #include <cstdio>
 #include <memory>
+#include <utility>
 
 #include <pspctrl.h>
 #include <pspdisplay.h>
@@ -11,6 +12,7 @@
 
 #include "assets.hpp"
 #include "audio.hpp"
+#include "button_gate.hpp"
 #include "data_file.hpp"
 #include "frame_pacer.hpp"
 #include "gu_text.hpp"
@@ -31,7 +33,7 @@ PSP_HEAP_THRESHOLD_SIZE_KB(4096);
 
 namespace {
 
-constexpr int BUILD = 11;
+constexpr int BUILD = 12;
 constexpr int BUFFER_W = 512;
 constexpr unsigned int WHITE = 0xFFFFFFFF;
 constexpr unsigned int RED = 0xFF4040FF;
@@ -123,9 +125,7 @@ struct Sounds {
 
 	bool load() {
 		title = data_file::clip("song.title");
-		stage = data_file::clip("song.stage0");
-		boss = data_file::clip("song.boss1");
-		bool complete = (title && stage && boss);
+		bool complete = (title != nullptr);
 		for (int i = 0; i < SoundEffects::COUNT; i++) {
 			char name[24];
 			std::snprintf(name, sizeof(name), "effect%d", i);
@@ -134,6 +134,23 @@ struct Sounds {
 		}
 		return complete;
 	}
+
+	// Without its songs, a stage is played in silence.
+	void load_stage(int number) {
+		stage = boss = nullptr;
+		audio::mixer.song(nullptr);
+		// Without sound output, nobody ever takes the request.
+		for (int i = 0; (i < 10) && !audio::mixer.song_changed(); i++) {
+			sceDisplayWaitVblankStart();
+		}
+		if (data_file::load_songs(number)) {
+			char name[24];
+			std::snprintf(name, sizeof(name), "song%d.stage", number);
+			stage = data_file::clip(name);
+			std::snprintf(name, sizeof(name), "song%d.boss", number);
+			boss = data_file::clip(name);
+		}
+	}
 };
 
 save::Score score_of(const World &world) {
@@ -141,6 +158,7 @@ save::Score score_of(const World &world) {
 	score.score = world.score;
 	score.continues = world.continues_used;
 	score.cleared = world.boss_cleared;
+	score.stage = world.data.number;
 	ScePspDateTime now;
 	if (sceRtcGetCurrentClockLocalTime(&now) >= 0) {
 		score.year = now.year;
@@ -215,13 +233,15 @@ int main() {
 
 	data_file::Status status = data_file::load("TH02.DAT");
 	const auto *picture = data_file::picture("title");
-	StageData stage_data;
+	StageData stages[STAGES];
 	Sounds sounds;
 	StageView view;
 	Scene scene = Scene::TITLE;
-	if (
-		!picture || !data_file::stage(stage_data) || !sounds.load() || !view.init()
-	) {
+	bool complete = (picture && sounds.load() && view.init());
+	for (int i = 0; i < STAGES; i++) {
+		complete = (complete && data_file::stage(i, stages[i]) && view.set_stage(i));
+	}
+	if (!complete) {
 		scene = Scene::DATA_ERROR;
 		if (status == data_file::Status::OK) {
 			status = data_file::Status::DAMAGED;
@@ -257,23 +277,44 @@ int main() {
 	bool too_slow = false;
 	unsigned int loops = 0;
 	uint32_t buttons_before = 0;
+	ButtonGate gate;
 	void *draw_buffer = nullptr;
 	FramePacer pacer;
 	Meter meter;
 	unsigned int refresh_before = sceDisplayGetVcount();
 	const float ticks_per_second = sceRtcGetTickResolution();
 
-	const auto start_stage = [&](Rank rank) {
-		// The original seeds its random numbers from a running counter, too.
-		world = std::make_unique<World>(
-			stage_data, rank, loops, saved.scores[int(rank)][0].score
-		);
+	const auto enter_stage = [&](std::unique_ptr<World> entered) {
+		world = std::move(entered);
+		const int number = world->data.number;
+		view.set_stage(number);
 		menu = {};
+		audio::mixer.pause(false);
+		// The screen is black at this point of the original, too.
+		sceGuStart(GU_DIRECT, display_list);
+		sceGuClearColor(0xFF000000);
+		sceGuClear(GU_COLOR_BUFFER_BIT);
+		paint::outlined(
+			FONT_SMALL, (layout::SCREEN_W - 16), 248, paint::DIM, "Loading...",
+			paint::Align::RIGHT
+		);
+		sceGuFinish();
+		sceGuSync(0, 0);
+		sceDisplayWaitVblankStart();
+		draw_buffer = sceGuSwapBuffers();
+		sounds.load_stage(number);
+		refresh_before = sceDisplayGetVcount();
 		slowdown_wait = 0;
 		slowdown = 1;
 		scene = Scene::STAGE;
 		audio::mixer.effect(nullptr);
 		audio::mixer.song(sounds.stage);
+	};
+	const auto start_stage = [&](Rank rank) {
+		// The original seeds its random numbers from a running counter, too.
+		enter_stage(std::make_unique<World>(
+			stages[0], rank, loops, saved.scores[int(rank)][0].score
+		));
 	};
 	// Every run counts, also one that goes on after a game over.
 	const auto keep_score = [&] {
@@ -284,6 +325,7 @@ int main() {
 	};
 	const auto leave_stage = [&] {
 		scene = Scene::TITLE;
+		audio::mixer.pause(false);
 		audio::mixer.effect(nullptr);
 		audio::mixer.song(sounds.title);
 	};
@@ -298,6 +340,14 @@ int main() {
 			if (world->sound_started != SoundEffects::NONE) {
 				audio::mixer.effect(sounds.effects[world->sound_started]);
 			}
+		}
+		if (
+			(world->phase == Phase::FINISHED) && ((world->data.number + 1) < STAGES)
+		) {
+			enter_stage(std::make_unique<World>(
+				stages[world->data.number + 1], loops, *world
+			));
+			return;
 		}
 		slowdown = world->slowdown;
 		slowdown_wait = (slowdown - 1);
@@ -324,6 +374,11 @@ int main() {
 		const uint32_t buttons = input_read();
 		const uint32_t pressed = (buttons & ~buttons_before);
 		buttons_before = buttons;
+		const uint32_t game_buttons = gate.pass(buttons);
+		// Closing a menu must not fire a shot or a bomb. Moving may go on.
+		const auto back_to_game = [&] {
+			gate.block(buttons & (PSP_CTRL_CIRCLE | PSP_CTRL_CROSS));
+		};
 		const bool confirmed = (pressed & (PSP_CTRL_START | PSP_CTRL_CIRCLE));
 		const int moved = (
 			((pressed & PSP_CTRL_DOWN) != 0) - ((pressed & PSP_CTRL_UP) != 0)
@@ -362,6 +417,8 @@ int main() {
 					(confirmed && !menu.selection)
 				) {
 					menu.paused = false;
+					back_to_game();
+					audio::mixer.pause(false);
 				} else if (confirmed && (menu.selection == 1)) {
 					keep_score();
 					start_stage(world->rank);
@@ -384,6 +441,7 @@ int main() {
 					keep_score();
 					menu = {};
 					world->continue_game();
+					back_to_game();
 				} else {
 					choose(2);
 				}
@@ -397,6 +455,7 @@ int main() {
 			) {
 				menu = {};
 				menu.paused = true;
+				audio::mixer.pause(true);
 			} else {
 				world->effects.reduced = (
 					(settings.effects == save::EffectLevel::REDUCED) ||
@@ -407,7 +466,7 @@ int main() {
 					if (slowdown_wait > 0) {
 						slowdown_wait--;
 					} else {
-						game_frame(buttons);
+						game_frame(game_buttons);
 					}
 				}
 				// Only play has movement to show between two frames.

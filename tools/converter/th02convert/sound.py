@@ -9,7 +9,13 @@ from . import ConvertError, adpcm, chip
 from .chip import RATE
 from .driver import Driver
 
-SONGS = {"title": "op.m", "stage0": "stage0.m", "boss1": "boss1.m"}
+# Names of the entries in TH02.DAT. Those of a stage must be neighbours.
+SONGS = {
+    "title": "op.m",
+    "song0.stage": "stage0.m", "song0.boss": "boss1.m",
+    "song1.stage": "stage1.m", "song1.boss": "boss4.m",
+}
+STAGES = 2
 EFFECTS = "huuma.efc"
 EFFECT_COUNT = 19
 EFFECT_SECONDS_MAX = 3

@@ -53,7 +53,7 @@ void assets::use_effects() {
 	sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
 	sceGuClutLoad((256 / 8), levels_256);
 	sceGuTexMode(GU_PSM_T8, 0, 0, GU_TRUE);
-	sceGuTexImage(0, 256, 256, 256, EFFECTS);
+	sceGuTexImage(0, 256, 512, 256, EFFECTS);
 	sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
 	sceGuTexFilter(GU_LINEAR, GU_LINEAR);
 }
@@ -62,7 +62,7 @@ void assets::use_fonts() {
 	sceGuClutMode(GU_PSM_8888, 0, 0xFF, 0);
 	sceGuClutLoad((16 / 8), levels_16);
 	sceGuTexMode(GU_PSM_T4, 0, 0, GU_TRUE);
-	sceGuTexImage(0, 512, 256, 512, FONTS);
+	sceGuTexImage(0, 512, 512, 512, FONTS);
 	sceGuTexFunc(GU_TFX_MODULATE, GU_TCC_RGBA);
 	sceGuTexFilter(GU_NEAREST, GU_NEAREST);
 }

@@ -1,5 +1,6 @@
 #include "stage_view.hpp"
 
+#include <cstdio>
 #include <cstring>
 
 #include <pspge.h>
@@ -294,22 +295,32 @@ bool StageView::init() {
 	sprites[0] = { 0, data_file::sheet("sprites0") };
 	sprites[1] = { 10, data_file::sheet("sprites10") };
 	sprites[2] = { 48, data_file::sheet("sprites48") };
-	sprites[3] = { 128, data_file::sheet("stage0.spr128") };
-	sprites[4] = { 148, data_file::sheet("stage0.spr148") };
-	tiles = data_file::sheet("stage0.tiles");
 	faces = data_file::sheet("faces");
 	small = data_file::sheet("small");
 	bomb_picture = data_file::sheet("bomb.picture");
-	for (const auto &s : sprites) {
-		if (!s.sheet) {
-			return false;
-		}
-	}
 	return (
-		tiles && faces && (faces->count == 256) && small &&
+		sprites[0].sheet && sprites[1].sheet && sprites[2].sheet && faces && (faces->count == 256) && small &&
 		(small->count == SMALL_COUNT) &&
-		bomb_picture
+		bomb_picture && set_stage(0)
 	);
+}
+
+bool StageView::set_stage(int number) {
+	char name[16];
+	const auto sheet = [&](const char *part) {
+		std::snprintf(name, sizeof(name), "stage%d.%s", number, part);
+		return data_file::sheet(name);
+	};
+	const data_file::Sheet *enemy = sheet("enemy");
+	const data_file::Sheet *boss = sheet("boss");
+	tiles = sheet("tiles");
+	if (!enemy || !boss || !tiles) {
+		return false;
+	}
+	// The original loads these files one after the other.
+	sprites[3] = { 128, enemy };
+	sprites[4] = { (128 + enemy->count), boss };
+	return true;
 }
 
 const StageView::SpriteSheet *StageView::sheet_of(int sprite) const {
@@ -367,7 +378,7 @@ void StageView::draw_commands(const World &world, float rest) const {
 	// Column and row of each face in its picture, in the order of dialogue.cpp.
 	static constexpr uint8_t FACES[][2] = {
 		{ 0, 0 }, { 1, 0 }, { 2, 0 }, { 3, 0 }, { 4, 0 }, { 0, 1 }, { 1, 1 },
-		{ 3, 1 }, { 0, 2 }, { 1, 2 },
+		{ 3, 1 }, { 0, 2 }, { 1, 2 }, { 2, 1 }, { 4, 1 }, { 2, 2 }, { 2, 3 },
 	};
 
 	const DrawCommand *const end = world.draw.end();

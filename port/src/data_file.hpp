@@ -38,16 +38,21 @@ static_assert(sizeof(Sheet) == 64);
 
 enum class Status { OK, MISSING, DAMAGED };
 
-// Loads the whole file into memory.
+// Loads everything but the songs of the stages into memory.
 Status load(const char *path);
+
+// Loads "song<stage>.stage" and "song<stage>.boss" and forgets those of the
+// stage before, so nothing may be playing one of them. This takes a second or
+// two from a Memory Stick, unless they are in memory already.
+bool load_songs(int stage);
 
 // These return nullptr if the loaded file has no such entry.
 const Picture *picture(const char *name);
 const Sheet *sheet(const char *name);
 const clip::Clip *clip(const char *name);
 
-// Fills in everything about the first stage. Returns false if any of it is
-// missing or damaged.
-bool stage(StageData &stage);
+// Fills in everything about a stage, counted from 0. Returns false if any of it
+// is missing or damaged.
+bool stage(int number, StageData &stage);
 
 }

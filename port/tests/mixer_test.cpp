@@ -6,6 +6,7 @@
 #include <vector>
 
 #include "../src/data_file.hpp"
+#include "../src/game/world.hpp"
 #include "../src/mixer.hpp"
 
 static int failures = 0;
@@ -96,13 +97,41 @@ int main(int argc, char **argv) {
 	render(10);
 	check(out[0] == 0, "song stops");
 
+	mixer->song(&song);
+	render(700);
+	check(mixer->song_changed(), "song was taken");
+	mixer->pause(true);
+	render(6000);
+	check((out[300] == 0) && (out[5999] == 0), "silent while paused");
+	mixer->pause(false);
+	render(2000);
+	// 700 before the pause, 255 while the sound faded away.
+	check(near(out[60], 238) && near(out[70], 555), "goes on where it stopped");
+	mixer->pause(true);
+	mixer->song(&song);
+	check(!mixer->song_changed(), "song is not taken yet");
+	render(300);
+	mixer->pause(false);
+	render(600);
+	check(near(out[500], 1000), "a new song starts after a pause");
+
 	// The real songs, if there are any: written out for listening.
 	if (argc > 1) {
 		check(data_file::load(argv[1]) == data_file::Status::OK, "data file");
-		for (const char *name : { "song.title", "song.stage0", "song.boss1" }) {
+		const auto check_song = [](const char *name) {
 			const clip::Clip *real = data_file::clip(name);
 			check(real && (real->loop_start > 0) && (real->channels == 2), name);
+		};
+		check_song("song.title");
+		for (int stage = 0; stage < STAGES; stage++) {
+			check(data_file::load_songs(stage), "songs of a stage");
+			char name[24];
+			for (const char *part : { "stage", "boss" }) {
+				std::snprintf(name, sizeof(name), "song%d.%s", stage, part);
+				check_song(name);
+			}
 		}
+		check(!data_file::clip("song0.stage"), "only one stage's songs in memory");
 		for (int i = 0; i < 19; i++) {
 			char name[24];
 			std::snprintf(name, sizeof(name), "effect%d", i);

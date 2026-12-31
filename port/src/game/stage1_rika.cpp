@@ -6,10 +6,9 @@ constexpr int RIKA_TOP = 48;
 constexpr int RIKA_W = 64;
 constexpr int RIKA_H = 96;
 constexpr int BULLET_TOP = 112;
-constexpr int HP = 2260;
-constexpr int HP_PHASE_2 = 700;
-constexpr int HP_PHASE_3 = 1400;
+constexpr const StageRules &RULES = STAGE_RULES[0];
 constexpr int EXPLOSION_FRAMES = 80;
+constexpr int EMBLEM_FRAMES = 150;
 
 enum RikaState { RIKA_FLOATS = 0, RIKA_CENTERS = 1, RIKA_STAYS = 2 };
 
@@ -24,6 +23,7 @@ void World::rika_start() {
 	boss.x_before = boss.x;
 	boss.sprite = SPRITE_RIKA;
 	boss.state = RIKA_FLOATS;
+	boss.emblem_frames = EMBLEM_FRAMES;
 	stage_frame = 0;
 	for (auto &laser : lasers) {
 		laser.slot = Slot::FREE;
@@ -72,7 +72,7 @@ void World::rika_attack() {
 	const int x = (boss.x + 28);
 	const bool easy = (rank == Rank::EASY);
 
-	if (boss.damage < HP_PHASE_2) {
+	if (boss.damage < RULES.boss_attack_changes[0]) {
 		boss.state = RIKA_FLOATS;
 		if (!(boss.frame & 0x3F)) {
 			sounds.play(SOUND_ENEMY_KILLED);
@@ -81,7 +81,7 @@ void World::rika_attack() {
 		}
 		return;
 	}
-	if (boss.damage < HP_PHASE_3) {
+	if (boss.damage < RULES.boss_attack_changes[1]) {
 		if (!(stage_frame & 0x1F)) {
 			boss.angle = ((boss.angle + 0x18) % 0x80);
 			sounds.play(SOUND_ENEMY_KILLED);
@@ -106,6 +106,7 @@ void World::rika_attack() {
 	};
 	if (frame < 100) {
 		flicker();
+		boss.emblem_frames = EMBLEM_FRAMES;
 		if (!(frame & 0x1F)) {
 			sounds.play(SOUND_BOMB);
 		}
@@ -142,12 +143,19 @@ bool World::rika_update() {
 	}
 	rika_move();
 	draw.moving(((boss.x - boss.x_before) * 16), 0);
-	boss_draw_circle((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
+	boss_draw_emblem((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
+	boss_draw_health((boss.x + (RIKA_W / 2)), (boss.y + (RIKA_H / 2)));
 	boss.x_before = boss.x;
 	const int damage = hits(boss.x, RIKA_TOP, RIKA_W, RIKA_H);
 	if (damage) {
+		const int before = boss.damage;
 		boss.damage += damage;
-		if (boss.damage > HP) {
+		for (const int change : RULES.boss_attack_changes) {
+			if ((before < change) && (boss.damage >= change)) {
+				boss.emblem_frames = EMBLEM_FRAMES;
+			}
+		}
+		if (boss.damage > RULES.boss_hp) {
 			boss.defeated = true;
 			score_delta += 20000;
 			player.invincible_frames = 200;
@@ -179,44 +187,6 @@ bool World::rika_explode() {
 	if ((n < FRAME_BURST) ? !(n & 3) : !(n & 7)) {
 		effects.boss_burns(center_x, (boss.y + (RIKA_H / 2)));
 	}
-	boss_explosion(center_x, (boss.y + (RIKA_H / 2)));
+	boss_explosion(center_x, (boss.y + (RIKA_H / 2)), boss.explosion_frame);
 	return false;
-}
-
-// Keeps the original's timing, sounds and slow motion.
-void World::boss_explosion(int center_x, int center_y) {
-	constexpr int FRAMES_GATHER = 32;
-	int frame = boss.explosion_frame;
-	if (frame < FRAMES_GATHER) {
-		if (frame == 1) {
-			sounds.play(SOUND_BOSS_DEFEATED);
-		}
-		const float rest = (float(FRAMES_GATHER - frame) / FRAMES_GATHER);
-		const int alpha = int(230 * (1 - rest));
-		draw.light(
-			EFFECT_RING, center_x, center_y, (460 * rest), (460 * rest),
-			rgba(0xFFC860, alpha)
-		);
-		draw.light(
-			EFFECT_RING, center_x, center_y, (330 * rest), (330 * rest),
-			rgba(0xFF5078, alpha)
-		);
-		draw.light(
-			EFFECT_GLOW, center_x, center_y, (60 + (120 * (1 - rest))),
-			(60 + (120 * (1 - rest))), rgba(0xFFFFFF, alpha)
-		);
-		return;
-	}
-	frame -= FRAMES_GATHER;
-	if (frame >= 26) {
-		return;
-	}
-	if (frame == 0) {
-		sounds.play(SOUND_BOSS_EXPLOSION);
-		effects.boss_bursts(center_x, center_y);
-		shake = 6;
-	}
-	slowdown = ((frame >= 24) ? 1 : ((frame <= 20) ? 3 : 2));
-	// One soft flash instead of flickering.
-	palette.tone = (Palette::TONE_NORMAL + ((frame < 20) ? ((20 - frame) * 2) : 0));
 }

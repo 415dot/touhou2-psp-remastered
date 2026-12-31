@@ -23,7 +23,7 @@ static StageText text = {};
 using WorldPointer = std::unique_ptr<World>;
 
 static WorldPointer playing(Rank rank = Rank::NORMAL) {
-	const StageData data = { &map, &enemies, &text };
+	const StageData data = { 0, &map, &enemies, &text };
 	auto world = std::make_unique<World>(data, rank, 1, 0);
 	world->phase = Phase::PLAYING;
 	return world;
@@ -233,6 +233,56 @@ static void test_bullets() {
 	check_equal(world->bullets[0].vy, 40, "speed for a good player");
 }
 
+static void test_bullet_motions() {
+	auto world = playing();
+	// Starts at rest, left of and above the player.
+	world->bullets[0] = {
+		Slot::ALIVE, false, SPRITE_BULLET_CURSE, (100 * 16), (100 * 16), 0, 0,
+		MOTION_CHASE, 0
+	};
+	world->bullets_update();
+	world->bullets_update();
+	check_equal(world->bullets[0].vx, 2, "chases to the right");
+	check_equal(world->bullets[0].vy, 2, "chases down");
+
+	world = playing();
+	world->bullet_turns_max = 2;
+	world->player.invincible_frames = 255;
+	world->bullets_add(200, 100, 0x40, MOTION_BOUNCE, 64, SPRITE_BALL_RED);
+	check_equal(count_bullets(*world), 1, "one ball");
+	int turns = 0;
+	int vy = world->bullets[0].vy;
+	for (int i = 0; (i < 2000) && (world->bullets[0].slot == Slot::ALIVE); i++) {
+		world->bullets_update();
+		turns += ((world->bullets[0].vy < 0) != (vy < 0));
+		vy = world->bullets[0].vy;
+	}
+	check_equal(turns, 3, "times that it bounces");
+	check_equal((world->bullets[0].slot == Slot::ALIVE), false, "leaves at last");
+}
+
+static void test_next_stage() {
+	auto world = playing(Rank::HARD);
+	world->player.lives = 1;
+	world->player.bombs = 4;
+	world->player.power = 40;
+	world->player.left = 50;
+	world->score = 123456;
+	world->continues_used = 2;
+	world->stage_misses = 3;
+	const StageData second = { 1, &map, &enemies, &text };
+	const World next(second, 5, *world);
+	check_equal(next.data.number, 1, "stage");
+	check_equal(int(next.rank), int(Rank::HARD), "difficulty in the next stage");
+	check_equal(next.player.lives, 1, "lives in the next stage");
+	check_equal(next.player.bombs, 4, "bombs in the next stage");
+	check_equal(next.player.power, 40, "power in the next stage");
+	check_equal(next.score, 123456, "score in the next stage");
+	check_equal(next.continues_used, 2, "continues in the next stage");
+	check_equal(next.stage_misses, 0, "misses in the next stage");
+	check_equal(next.player.left, 208, "place in the next stage");
+}
+
 static void test_miss() {
 	auto world = playing();
 	world->player.power = 40;
@@ -381,6 +431,8 @@ int main() {
 	test_scrolling();
 	test_shots();
 	test_bullets();
+	test_bullet_motions();
+	test_next_stage();
 	test_miss();
 	test_bomb();
 	test_items_and_score();

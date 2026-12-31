@@ -1,0 +1,162 @@
+#include <initializer_list>
+
+#include "world.hpp"
+
+// What all midbosses and bosses share.
+
+const StageRules STAGE_RULES[STAGES] = {
+	{ 0x74, 300, 2260, { 700, 1400 } }, // midboss, Rika
+	{ 0x50, 380, 2400, { 700, 1500 } }, // midboss, Meira
+};
+
+float World::boss_health() const {
+	if (boss.defeated) {
+		return 0;
+	}
+	const StageRules &rules = STAGE_RULES[data.number];
+	const int hp = (boss_active ? rules.boss_hp : rules.midboss_hp);
+	const int left = (hp - boss.damage);
+	return ((left < 0) ? 0 : (float(left) / hp));
+}
+
+void World::midboss_update() {
+	switch (data.number) {
+	case 0: stage1_midboss_update(); break;
+	case 1: stage2_midboss_update(); break;
+	}
+}
+
+void World::boss_start() {
+	switch (data.number) {
+	case 0: rika_start(); break;
+	case 1: meira_start(); break;
+	}
+}
+
+bool World::boss_update() {
+	switch (data.number) {
+	case 0: return rika_update();
+	case 1: return meira_update();
+	}
+	return true;
+}
+
+// Something of its own behind each boss, only while it attacks. Midbosses have
+// none.
+void World::boss_draw_emblem(int center_x, int center_y) {
+	constexpr float STEP = (1 / 24.0f);
+	const bool shown = (boss.emblem_frames > 0);
+	boss.emblem_frames -= shown;
+	boss.emblem += (shown ? STEP : -STEP);
+	boss.emblem = ((boss.emblem < 0) ? 0 : ((boss.emblem > 1) ? 1 : boss.emblem));
+	if (boss.emblem == 0) {
+		return;
+	}
+	const float strength = boss.emblem;
+	draw.tint(
+		EFFECT_GLOW, center_x, center_y, 250, 250, rgba(0x180018, int(120 * strength))
+	);
+	// Grows out of the boss, and goes on growing while it disappears.
+	const float size = (shown ? (90 + (120 * strength)) : (250 - (40 * strength)));
+	const int turn = int(stage_frame * 150);
+	switch (data.number) {
+	case 0: {
+		// Rika builds machines: a large cogwheel that drives a small one.
+		constexpr float RATIO = 0.5f;
+		const float reach = (size * 0.66f);
+		const auto wheel = [&](float x, float y, float w, int angle) {
+			draw.tint(
+				EFFECT_COGWHEEL, x, y, w, w, rgba(0x6A3808, int(190 * strength)), angle
+			);
+			draw.light(
+				EFFECT_COGWHEEL, x, y, w, w, rgba(0xE8A040, int(130 * strength)), angle
+			);
+		};
+		wheel(center_x, center_y, size, turn);
+		for (const int side : { -1, 1 }) {
+			wheel(
+				(center_x + (side * reach * 0.86f)), (center_y + (reach * 0.5f)),
+				(size * RATIO), int(-turn / RATIO)
+			);
+		}
+		break;
+	}
+	case 1:
+		// Meira is a samurai: blades that turn around a flower.
+		draw.tint(
+			EFFECT_BLADES, center_x, center_y, size, size,
+			rgba(0x5018A0, int(220 * strength)), (-turn * 2)
+		);
+		draw.light(
+			EFFECT_BLADES, center_x, center_y, size, size,
+			rgba(0xC8A0FF, int(170 * strength)), (-turn * 2)
+		);
+		break;
+	}
+}
+
+// The same for all bosses.
+void World::boss_draw_health(int center_x, int center_y) {
+	constexpr int FRAMES_TO_APPEAR = 40;
+	boss.ring_frame += (boss.ring_frame < FRAMES_TO_APPEAR);
+	const float grown = (float(boss.ring_frame) / FRAMES_TO_APPEAR);
+	// What is left of its health. Fills up at first, and then empties clockwise from the top.
+	// The midboss is close to the top of the screen, where a larger one would be
+	// cut off.
+	const float ring = (boss_active ? 148 : 108);
+	const float ring_line = (ring * 0.465f); // from the center to the line
+	draw.health_ring(
+		center_x, center_y, ring, (boss_health() * grown), int(255 * grown)
+	);
+	if (boss_active) {
+		// Where the boss changes its attack.
+		const int hp = STAGE_RULES[data.number].boss_hp;
+		for (const int damage : STAGE_RULES[data.number].boss_attack_changes) {
+			const float angle = ((damage * 6.2831853f) / hp);
+			const float x = (center_x + (ring_line * __builtin_sinf(angle)));
+			const float y = (center_y - (ring_line * __builtin_cosf(angle)));
+			// A line across the ring. Dots would look like bullets.
+			draw.tint(
+				EFFECT_STREAK, x, y, 18, 7, rgba(0xFFF050, int(255 * grown)),
+				int(((damage * 65536) / hp) + (65536 / 4))
+			);
+		}
+	}
+}
+
+// Keeps the original's timing, sounds and slow motion.
+void World::boss_explosion(int center_x, int center_y, int frame) {
+	constexpr int FRAMES_GATHER = 32;
+	if (frame < FRAMES_GATHER) {
+		if (frame == 1) {
+			sounds.play(SOUND_BOSS_DEFEATED);
+		}
+		const float rest = (float(FRAMES_GATHER - frame) / FRAMES_GATHER);
+		const int alpha = int(230 * (1 - rest));
+		draw.light(
+			EFFECT_RING, center_x, center_y, (460 * rest), (460 * rest),
+			rgba(0xFFC860, alpha)
+		);
+		draw.light(
+			EFFECT_RING, center_x, center_y, (330 * rest), (330 * rest),
+			rgba(0xFF5078, alpha)
+		);
+		draw.light(
+			EFFECT_GLOW, center_x, center_y, (60 + (120 * (1 - rest))),
+			(60 + (120 * (1 - rest))), rgba(0xFFFFFF, alpha)
+		);
+		return;
+	}
+	frame -= FRAMES_GATHER;
+	if (frame >= 26) {
+		return;
+	}
+	if (frame == 0) {
+		sounds.play(SOUND_BOSS_EXPLOSION);
+		effects.boss_bursts(center_x, center_y);
+		shake = 6;
+	}
+	slowdown = ((frame >= 24) ? 1 : ((frame <= 20) ? 3 : 2));
+	// One soft flash instead of flickering.
+	palette.tone = (Palette::TONE_NORMAL + ((frame < 20) ? ((20 - frame) * 2) : 0));
+}

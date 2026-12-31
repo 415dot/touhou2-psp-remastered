@@ -16,6 +16,15 @@ public:
 	void effect(const clip::Clip *next) {
 		request(effect_request, next);
 	}
+	// Silence until it goes on from the same place.
+	void pause(bool on) { paused.store(on, std::memory_order_relaxed); }
+	// True once render() doesn't touch the clip of the previous song any more.
+	bool song_changed() const {
+		return (
+			song_number.load(std::memory_order_acquire) ==
+			song_request.number.load(std::memory_order_relaxed)
+		);
+	}
 	// [output] gets [count] pairs of left and right samples.
 	void render(int16_t *output, int count);
 
@@ -50,6 +59,11 @@ private:
 		request.number.fetch_add(1, std::memory_order_release);
 	}
 
+	static constexpr int FULL_GAIN = 256;
+
+	std::atomic<bool> paused { false };
+	std::atomic<uint32_t> song_number { 0 }; // of the request that is played
+	int gain = FULL_GAIN; // goes down to 0 for a pause, without a click
 	Request song_request;
 	Request effect_request;
 	std::atomic<int> song_volume { FULL_VOLUME };

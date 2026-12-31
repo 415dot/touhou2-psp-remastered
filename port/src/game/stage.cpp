@@ -4,7 +4,6 @@
 
 namespace {
 
-constexpr int MIDBOSS_PROGRESS = 0x74;
 constexpr int STAGE_TITLE_FRAMES = 160;
 constexpr int MUSIC_TITLE_FRAMES = 160;
 constexpr int FADE_FRAMES = ((12 + 9) * 2);
@@ -34,6 +33,22 @@ World::World(const StageData &data, Rank rank, uint32_t seed, int32_t hiscore)
 	score_init();
 	player_set_shot_level();
 	background_init();
+}
+
+World::World(const StageData &data, uint32_t seed, const World &before)
+	: World(data, before.rank, seed, before.hiscore)
+{
+	player.lives = before.player.lives;
+	player.bombs = before.player.bombs;
+	player.power = before.player.power;
+	player.power_overflow = before.player.power_overflow;
+	player_set_shot_level();
+	score = before.score;
+	score_init();
+	continues_used = before.continues_used;
+	performance = before.performance;
+	item_drops = before.item_drops;
+	item_big_power_override = before.item_big_power_override;
 }
 
 void World::background_init() {
@@ -95,6 +110,7 @@ void World::free_removed() {
 	free_slots(enemies);
 	free_slots(lasers);
 	free_slots(petals);
+	free_slots(meira.slashes);
 	lasers_charge();
 }
 
@@ -115,7 +131,7 @@ void World::play_frame(uint8_t keys) {
 	progress_changed = false;
 
 	sky_update();
-	if (progress == MIDBOSS_PROGRESS) {
+	if (progress == STAGE_RULES[data.number].midboss_progress) {
 		midboss_active = true;
 	}
 	scroll();
@@ -123,7 +139,7 @@ void World::play_frame(uint8_t keys) {
 	bomb_update();
 	bool boss_finished = false;
 	if (boss_active) {
-		boss_finished = rika_update();
+		boss_finished = boss_update();
 	} else {
 		enemies_update();
 	}
@@ -151,7 +167,6 @@ void World::play_frame(uint8_t keys) {
 			enemy.slot = Slot::FREE;
 		}
 		scroll_cycle = -1;
-		music = Music::BOSS;
 		music_title_frames = 0;
 		dialogue_start(false);
 		return;
@@ -193,7 +208,7 @@ void World::step(uint8_t keys) {
 		if (dialogue.after_boss) {
 			bonus_start();
 		} else {
-			rika_start();
+			boss_start();
 			music_title_frames = 1;
 			phase = Phase::PLAYING;
 			finish_frame();
@@ -228,7 +243,7 @@ void World::continue_game() {
 	score = 0;
 	score_init();
 	score_step = 0;
-	item_big_power_override = 2;
+	item_big_power_override = (data.number + 2);
 	bullets_clear();
 	draw.truncate(0);
 	palette.tone = Palette::TONE_NORMAL;

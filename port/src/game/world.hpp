@@ -52,6 +52,13 @@ enum SpriteNumber {
 	SPRITE_LASER = 111,
 	SPRITE_MIDBOSS_1 = 148,
 	SPRITE_RIKA = 150,
+	SPRITE_BULLET_GREEN = 82,
+	SPRITE_BULLET_PURPLE = 83,
+	SPRITE_BULLET_CURSE = 84,
+	SPRITE_BALL_RED = 122,
+	SPRITE_BALL_PURPLE = 123,
+	SPRITE_MIDBOSS_2 = 136,
+	SPRITE_MEIRA = 141,
 };
 
 enum SoundNumber {
@@ -62,7 +69,8 @@ enum SoundNumber {
 	SOUND_LASER_CHARGE = 6,
 	SOUND_LASER = 7,
 	SOUND_EXTEND = 8,
-	SOUND_BOMB = 9,
+	SOUND_BOMB = 9, // also when a boss gathers strength
+	SOUND_SLASH = 10,
 	SOUND_ITEM = 13,
 	SOUND_BOSS_EXPLOSION = 14,
 	SOUND_BOMB_PARTICLES = 15,
@@ -137,6 +145,8 @@ struct Bullet {
 	bool pellet;
 	uint8_t sprite;
 	int16_t x, y, vx, vy;
+	uint8_t motion = 0; // one of the special motions below, or 0
+	uint8_t turns = 0;
 };
 
 // Patterns that a single request can turn into.
@@ -149,6 +159,11 @@ enum BulletGroup : uint8_t {
 	BULLETS_RANDOM_ANGLE_AND_SPEED = 0x1C,
 	BULLETS_1 = 0x20,
 	BULLETS_16_RING = 0x25,
+
+	// Special motions of a single 16x16 bullet.
+	MOTIONS = 0x80,
+	MOTION_CHASE = 0x80, // accelerates towards the player
+	MOTION_BOUNCE = 0x87, // off all four edges
 };
 
 struct Spark {
@@ -220,16 +235,55 @@ struct Boss {
 	uint8_t angle = 0;
 	bool defeated = false;
 	int explosion_frame = 0;
-	int circle_frame = 0; // how long the magic circle has been there
+	int ring_frame = 0; // how long its health has been shown
+	int emblem_frames = 0; // for so many frames, its emblem is shown
+	float emblem = 0; // from 0 to 1, how much of it can be seen
 	int x_before = 0, y_before = 0;
 };
+
+// One piece of the trail that Meira's sword leaves. It turns into a bullet.
+struct Slash {
+	Slot slot;
+	uint8_t group, speed; // of the bullet
+	uint8_t sprite;
+	uint8_t wait; // frames until it bursts
+	uint8_t burst_frame;
+	int16_t x, y;
+};
+
+struct Meira {
+	int phase = 0;
+	int attack = 0;
+	bool mirrored = false; // moves to the right first
+	uint8_t slash_group = 0;
+	uint8_t slash_speed = 0;
+	uint8_t slash_sprite = 0;
+	uint8_t slash_wait = 0;
+	uint8_t slashes_done = 0;
+	int bullet_speed = 0;
+	int from_x = 0, from_y = 0, to_x = 0, to_y = 0;
+	int shadow_x[3] = {}, shadow_y[3] = {}; // oldest first
+	Slash slashes[40] = {};
+};
+
+// Numbers that differ between the stages.
+struct StageRules {
+	int midboss_progress; // when it appears
+	int midboss_hp;
+	int boss_hp;
+	int boss_attack_changes[2]; // damage
+};
+constexpr int STAGES = 2;
+extern const StageRules STAGE_RULES[STAGES];
 
 enum class Phase : uint8_t {
 	ENTERING, PLAYING, DIALOGUE, BONUS, LEAVING, FINISHED, GAME_OVER
 };
 
 struct Dialogue {
-	enum class Part : uint8_t { SLIDE_IN, TYPE, RELEASE, PRESS, SLIDE_OUT };
+	enum class Part : uint8_t {
+		SLIDE_IN, TYPE, RELEASE, PRESS, BOSS_APPEARS, SLIDE_OUT
+	};
 
 	Part part = Part::SLIDE_IN;
 	bool after_boss = false;
@@ -240,6 +294,12 @@ struct Dialogue {
 	int loops = 0;
 	int scene_commands = 0;
 	int text_length[2] = {};
+	int appear_frame = 0;
+
+	bool text_shown() const {
+		return ((part != Part::SLIDE_IN) && (part != Part::SLIDE_OUT) &&
+			(part != Part::BOSS_APPEARS));
+	}
 };
 
 struct Bonus {
@@ -256,6 +316,9 @@ enum class Music : uint8_t { NONE, STAGE, BOSS };
 
 struct World {
 	World(const StageData &data, Rank rank, uint32_t seed, int32_t hiscore);
+
+	// The stage after [before]. What the player has is carried over.
+	World(const StageData &data, uint32_t seed, const World &before);
 
 	// Runs one frame of the original's 56.4 per second.
 	void step(uint8_t keys);
@@ -299,6 +362,7 @@ struct World {
 	Bomb bomb;
 	Bullet bullets[150] = {};
 	uint8_t bullet_slow_cycle = 0;
+	int bullet_turns_max = 1; // bullets that bounce do it once more than this
 	Spark sparks[64] = {};
 	uint8_t spark_next = 0;
 	int spark_accel_x = 0;
@@ -312,11 +376,12 @@ struct World {
 	uint32_t wave = 0;
 	Laser lasers[12] = {};
 	Petal petals[50] = {};
-	int sky_frame = 0; // the change of colours that starts with the midboss
+	int sky_frame = 0; // Stage 1: the change of colours that starts with the midboss
 	int lightning_frame = 0;
 	int lightning_at = 0;
 
 	Boss boss;
+	Meira meira;
 	bool midboss_active = false;
 	bool boss_active = false;
 	bool boss_cleared = false;
@@ -376,6 +441,7 @@ struct World {
 	) {
 		bullets_add(left, top, angle, group, speed, 0);
 	}
+	void bullet_move_specially(Bullet &bullet);
 	void bullets_update();
 	void bullets_draw();
 	void bullets_clear();
@@ -418,20 +484,39 @@ struct World {
 
 	// sky.cpp
 	void sky_update();
+	void stage1_sky_update();
+	void stage2_sky_update();
+	void petals_add();
+	void petals_update(bool rain);
+	void lightning_update();
 
-	// midboss1.cpp
+	// boss.cpp, which picks the functions of the current stage
 	void midboss_update();
-	void boss_draw_circle(int center_x, int center_y);
+	void boss_start();
+	bool boss_update(); // returns true once it is defeated
+	void boss_draw_emblem(int center_x, int center_y);
+	void boss_draw_health(int center_x, int center_y);
 	// Of the midboss or boss, from 0 to 1.
 	float boss_health() const;
 
-	// rika.cpp
+	void boss_explosion(int center_x, int center_y, int frame);
+
+	// stage1_midboss.cpp, stage1_rika.cpp
+	void stage1_midboss_update();
 	void rika_start();
-	bool rika_update(); // returns true once she is defeated
+	bool rika_update();
 	void rika_move();
 	void rika_attack();
 	bool rika_explode();
-	void boss_explosion(int center_x, int center_y);
+
+	// stage2_midboss.cpp, stage2_meira.cpp
+	void stage2_midboss_update();
+	void meira_start();
+	bool meira_update();
+	void meira_attack();
+	void meira_dash(int dx, int dy); // leaves a slash behind
+	bool meira_explode();
+	void slashes_update();
 
 	// dialogue.cpp
 	void dialogue_start(bool after_boss);

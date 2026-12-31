@@ -41,17 +41,20 @@ void blend_off() {
 	sceGuDisable(GU_TEXTURE_2D);
 }
 
-const Glyph &glyph_of(const Font &font, char c) {
-	const int i = (((c < ' ') || (c > '~')) ? ('?' - ' ') : (c - ' '));
-	return font.glyphs[i];
+int index_of(char c) {
+	return (((c < ' ') || (c > '~')) ? ('?' - ' ') : (c - ' '));
+}
+
+int to_pixels(int units) {
+	return ((units + (FONT_ADVANCE_UNIT / 2)) / FONT_ADVANCE_UNIT);
 }
 
 int width_of(const Font &font, const char *text, int length) {
 	int width = 0;
 	for (int i = 0; (i < length) && text[i]; i++) {
-		width += glyph_of(font, text[i]).advance;
+		width += font.advances[index_of(text[i])];
 	}
-	return width;
+	return to_pixels(width);
 }
 
 struct Offset { int8_t x, y; };
@@ -71,21 +74,29 @@ void letters(
 	auto *v = vertices<TextureVertex>(count * copies * 2);
 	auto *at = v;
 	for (int copy = 0; copy < copies; copy++) {
-		int pen = (x + offsets[copy].x);
+		constexpr int PHASE_UNITS = (FONT_ADVANCE_UNIT / FONT_PHASES);
+		const int start = (x + offsets[copy].x);
+		int pen = 0; // in units
 		const int top = (y + offsets[copy].y);
 		for (int i = 0; i < count; i++) {
-			const Glyph &g = glyph_of(font, text[i]);
-			int left = (pen + g.left);
-			if (as_number) {
-				left += ((font.digit_advance - g.advance) / 2);
-			}
-			at[0] = { short(g.u), g.v, color, short(left), short(top + g.top), 0, 0 };
+			const int letter = index_of(text[i]);
+			const int advance = font.advances[letter];
+			// Digits are all equally wide, and look the same everywhere.
+			const int at_units = (as_number
+				? (to_pixels(((font.digit_advance * FONT_ADVANCE_UNIT) - advance) / 2) *
+					FONT_ADVANCE_UNIT)
+				: 0
+			) + pen + (as_number ? 0 : (PHASE_UNITS / 2));
+			const int phase = ((at_units % FONT_ADVANCE_UNIT) / PHASE_UNITS);
+			const Glyph &g = font.glyphs[phase][letter];
+			const int left = (start + (at_units / FONT_ADVANCE_UNIT) + g.left);
+			at[0] = { short(g.u), short(g.v), color, short(left), short(top + g.top), 0, 0 };
 			at[1] = {
 				short(g.u + g.w), short(g.v + g.h), color, short(left + g.w),
 				short(top + g.top + g.h), 0, 0
 			};
 			at += 2;
-			pen += (as_number ? font.digit_advance : g.advance);
+			pen += (as_number ? (font.digit_advance * FONT_ADVANCE_UNIT) : advance);
 		}
 	}
 	blend_on();

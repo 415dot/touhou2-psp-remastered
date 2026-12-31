@@ -2,7 +2,7 @@ import argparse
 import sys
 from pathlib import Path
 
-from . import ConvertError, archive, driver, hdi, images, pack, program, sound, stages
+from . import ConvertError, archive, driver, hdi, images, pack, program, script, sound, stages
 
 DATA_FILE = "TH02.DAT"
 
@@ -47,6 +47,30 @@ def find_on_disk(disk, wanted):
     raise ConvertError(f"The game's {wanted} is missing.")
 
 
+def stage_entries(number, files, title, music_titles):
+    """The original counts its stages from 0."""
+    name = f"stage{number}"
+    tiles = images.read_mpn(files[f"{name}.mpn"])
+    layout = stages.read_dt1(files[f"{name}.dt1"])
+    # Sprites are numbered from 128 on. Each file has a size of its own.
+    enemies = images.read_bfnt(files[f"{name}.bft"])
+    bosses = images.read_bfnt(files[f"{name}.bmt"]) + images.read_bfnt(files[f"{name}.bbt"])
+    return {
+        f"{name}.tiles": pack.sheet_entry(tiles),
+        f"{name}.enemy": pack.sheet_entry(enemies),
+        f"{name}.boss": pack.sheet_entry(bosses),
+        f"{name}.map": pack.map_entry(
+            tiles[0].palette, images.read_map(files[f"{name}.map"]), layout.order
+        ),
+        f"{name}.enemies": pack.enemies_entry(layout),
+        f"{name}.text": pack.text_entry(
+            pack.plain_text(title),
+            [pack.plain_text(music_title) for music_title in music_titles],
+            script.arrange_all(stages.read_dialogue(files[f"{name}.txt"])),
+        ),
+    }
+
+
 def convert(source, output, previews=None):
     disk = hdi.FatVolume(hdi.load_image(source)).files()
     files = archive.find_and_unpack(disk)
@@ -54,9 +78,6 @@ def convert(source, output, previews=None):
     music_driver = find_on_disk(disk, driver.DRIVER)
     print(f"Read {len(files)} game files.")
     try:
-        # The original counts its stages from 0.
-        tiles = images.read_mpn(files["stage0.mpn"])
-        layout = stages.read_dt1(files["stage0.dt1"])
         music_titles, stage_titles = main_program.titles()
         entries = {
             "title": pack.picture_entry(
@@ -70,29 +91,20 @@ def convert(source, output, previews=None):
             "font": pack.sheet_entry(images.read_bfnt(files["mikoft.bft"])),
             "faces": pack.sheet_entry(images.read_mpn(files["miko_k.mpn"])),
             "bomb.picture": pack.wide_picture_entry(images.read_pi(files["bomb1.pi"])),
-            "stage0.tiles": pack.sheet_entry(tiles),
-            "stage0.spr128": pack.sheet_entry(images.read_bfnt(files["stage0.bft"])),
-            "stage0.spr148": pack.sheet_entry(
-                images.read_bfnt(files["stage0.bmt"])
-                + images.read_bfnt(files["stage0.bbt"])
-            ),
-            "stage0.map": pack.map_entry(
-                tiles[0].palette, images.read_map(files["stage0.map"]), layout.order
-            ),
-            "stage0.enemies": pack.enemies_entry(layout),
-            "stage0.text": pack.text_entry(
-                pack.plain_text(stage_titles[0]),
-                [pack.plain_text(title) for title in music_titles[:2]],
-                [pack.plain_text(line)
-                 for line in stages.read_dialogue(files["stage0.txt"])],
-            ),
         }
+        for number in range(sound.STAGES):
+            entries.update(stage_entries(
+                number, files, stage_titles[number],
+                music_titles[number * 2:number * 2 + 2],
+            ))
     except KeyError as missing:
         raise ConvertError(f"The game file {missing} is missing.") from None
-    print("Converting the music. This can take a minute.")
+    print("Converting the music. This can take a few minutes.")
     songs, effects = sound.convert(music_driver, files)
-    entries.update((f"song.{name}", song) for name, song in songs.items())
+    entries["song.title"] = songs.pop("title")
     entries.update((f"effect{i}", effect) for i, effect in enumerate(effects))
+    # Last, because the PSP program only loads those of the current stage.
+    entries.update(songs)
     output.mkdir(parents=True, exist_ok=True)
     target = output / DATA_FILE
     target.write_bytes(pack.build(entries))

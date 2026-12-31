@@ -23,6 +23,7 @@ history under the tag `build-8`.
 | Licence | MIT for our own code. The notes say it does not cover ReC98's code |
 | AI notice | State AI help openly in the README and release posts, with a list of what was tested on a real PSP |
 | Checking | Compare with the original in an emulator, frame by frame |
+| Rest of the game | Ported by another agent from [HANDOFF.md](HANDOFF.md), then reviewed |
 | First milestone | Title screen, one character, Stage 1 and Rika on the PSP |
 
 ## Modern version
@@ -39,10 +40,14 @@ history under the tag `build-8`.
 | Style | The original's title colours everywhere: purple, yellow, white for the chosen line. The main menu keeps the original's layout. This replaced a red shrine style (tag `build-9`) |
 | Side panel and boxes | Like Touhou 13 to 16: patterned cloth, no boxes, lines or bars behind text, one lettering style. Top to bottom at equal distances: Hi-Score, Score, Lives, Bombs, Power, difficulty, the unchanged logo. The title screen stays as it was |
 | Pause and result screens | Centered text on the darkened game |
-| Boss health | A thin white ring around the boss that empties clockwise from the top, between dark red lines. Short yellow lines mark where Rika changes her attack |
+| Boss health | A thin white ring around the boss that empties clockwise from the top, between dark red lines. Short yellow lines mark where the boss changes its attack. Identical for every boss |
+| Boss emblem | Each boss has a design of its own behind it, only while it attacks: cogwheels for Rika, blades around a flower for Meira. Midbosses have none |
 | Button help | Pictures of the console's buttons, never their names |
 | Music notice | The original's own note symbol in yellow, with the title in white, in the original's place |
 | XMB | Cover art and logo on plain white, like the paper it was drawn on. The first 56 seconds of the title theme play and repeat |
+| Pause | All sound stops with the pause menu and goes on from the same place. A button held while resuming does nothing until it is released |
+| Dialogue | The converter breaks the player's text into even lines. Introductions such as "Old Turtle of Wisdom" stand beside the name. Only two wordings are corrected, in `script.py` |
+| Stage music | Only the current stage's two songs are in memory, so that all stages fit a PSP-1000 |
 | Music | The original's notes and instruments, with gentle stereo and echo added by the converter |
 | Saved | The five best scores of each difficulty, and settings, in `TH02.SAV` |
 | Slow consoles | If 60 fps can't be held, effects are reduced first. The game's speed never changes |

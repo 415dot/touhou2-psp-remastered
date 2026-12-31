@@ -52,6 +52,12 @@ def _read_dt1(data):
 
     count = struct.unpack_from("<H", data, position)[0]
     position += 2
+    # Stage 4 announces 270 waves, but its file ends after 266. The original reads
+    # the others from unrelated memory.
+    complete = (len(data) - position) // (2 + COLUMNS)
+    if count - complete > 4:
+        raise ConvertError("A stage layout file is cut short.")
+    count = min(count, complete)
     waves = []
     for _ in range(count):
         progress = struct.unpack_from("<H", data, position)[0]

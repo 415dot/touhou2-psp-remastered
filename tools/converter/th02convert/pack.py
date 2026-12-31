@@ -25,11 +25,15 @@ A map entry holds:
 
 An enemies entry holds:
   u32 template count, u32 wave count
-  32 templates: 28 bytes as in the game's file, then a script of up to 64 bytes
-  256 waves: u16 progress, 48 template numbers by column (255 is empty), u16 0
+  48 templates: 28 bytes as in the game's file, then a script of up to 64 bytes
+  320 waves: u16 progress, 48 template numbers by column (255 is empty), u16 0
 
 A text entry holds lines of 40 bytes, each ending with at least one 0:
-  the stage's title, the titles of its two songs, 64 dialogue boxes of two lines
+  the stage's title, the titles of its two songs, 64 dialogue boxes of two lines.
+  A second line that starts with "@" introduces the speaker
+
+The songs of the stages, "song0.stage", "song0.boss" and so on, follow all other
+entries, stage by stage. The PSP program only keeps those of one stage in memory.
 
 A song or sound effect holds:
   u32 samples per second, u32 sample count
@@ -46,13 +50,13 @@ from . import ConvertError
 from .images import MAP_SECTIONS, Picture, sheet
 
 MAGIC = b"TH02PACK"
-VERSION = 5
+VERSION = 6
 ALIGNMENT = 64
 SCREEN_W, SCREEN_H = 640, 400
 PIECE_W = 352
 SHEET_W = 256
 STAGE_LENGTH_MAX = 320
-TEMPLATES_MAX, SCRIPT_MAX, WAVES_MAX = 32, 64, 256
+TEMPLATES_MAX, SCRIPT_MAX, WAVES_MAX = 48, 64, 320
 LINE_SIZE = 40
 DIALOGUE_BOXES = 64
 
@@ -152,6 +156,7 @@ def plain_text(data):
     """The PSP program only has a plain ASCII font."""
     text = unicodedata.normalize("NFKC", data.decode("cp932", "replace"))
     text = text.replace("~", "-").replace("\u301c", "-")
+    text = text.translate({0x2018: "'", 0x2019: "'", 0x201C: '"', 0x201D: '"'})
     return "".join(c if " " <= c <= "~" else "?" for c in text).rstrip()
 
 

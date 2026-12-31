@@ -9,7 +9,7 @@ from pathlib import Path
 
 sys.path.insert(0, str(Path(__file__).parents[1]))
 
-from th02convert import ConvertError, adpcm, archive, chip, hdi, images, pack, sound, stages, x86
+from th02convert import ConvertError, adpcm, archive, chip, hdi, images, pack, script, sound, stages, x86
 
 
 def archive_with(name, packed, unpacked_size, kind):
@@ -162,6 +162,27 @@ class PackTest(unittest.TestCase):
         self.assertEqual(entry[120:160], b"x" * 39 + b"\0")
 
 
+class TestScript(unittest.TestCase):
+    def test_lines_are_broken_evenly(self):
+        self.assertEqual(
+            script.arrange(b"A sinister individual approaches,       ", b"mistress.   "),
+            ("A sinister individual", "approaches, mistress."),
+        )
+        self.assertEqual(
+            script.arrange(b"All of it fits on", b"one line"),
+            ("All of it fits on one line", ""),
+        )
+
+    def test_sentences_stay_on_their_lines(self):
+        lines = script.arrange(b"I am Meira. ", b"I'm here for the Hakurei. ")
+        self.assertEqual(lines, ("I am Meira.", "I'm here for the Hakurei."))
+
+    def test_introduction(self):
+        name = "\uff2d\uff45\uff49\uff52\uff41".encode("cp932")
+        lines = script.arrange(b"Hello. ", b"   Samurai of Darkness   " + name + b"  ")
+        self.assertEqual(lines, ("Hello.", "@Samurai of Darkness"))
+
+
 def stage_file(waves=1, column=1):
     body = struct.pack("<HH", 0, 2) + bytes([3, 5])
     body += struct.pack("<H", 2)
@@ -180,10 +201,14 @@ class StageTest(unittest.TestCase):
         self.assertEqual(layout.templates[1], (b"b" * 28, bytes([1, 2])))
         self.assertEqual(layout.waves[0][0], 7)
         entry = pack.enemies_entry(layout)
-        self.assertEqual(len(entry), 8 + 32 * 92 + 256 * 52)
+        self.assertEqual(len(entry), 8 + 48 * 92 + 320 * 52)
+
+    def test_waves_that_are_not_there(self):
+        # As in Stage 4.
+        self.assertEqual(len(stages.read_dt1(stage_file(waves=5)).waves), 1)
 
     def test_damaged_layouts(self):
-        for data in (stage_file(waves=2), stage_file(column=2), b"", b"abc"):
+        for data in (stage_file(waves=9), stage_file(column=2), b"", b"abc"):
             with self.assertRaises(ConvertError):
                 stages.read_dt1(data)
 
