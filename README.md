@@ -98,9 +98,17 @@ python3 -m th02convert "Touhou 2.hdi" /path/to/memory-stick/PSP/GAME/TH02PSP
 
 ## What was tested
 
-The game was played on a real PSP by 415. and passes automatic play tests of every stage. It is built to fit the smaller memory of a PSP-1000, but that
-model was not tried. It has not been compared side by side with the original, so small differences are possible. Please
-[report them](https://github.com/Aischii/touhou2-psp-remastered/issues).
+| Device | Status |
+| --- | --- |
+| PSP-2000 | Tested on the real console by 415. |
+| PSP-1000 | **Not tested yet.** It is built to fit this model's smaller memory |
+| PPSSPP | Passes automatic play tests of every stage |
+
+**Found a problem, or does it run slowly on your PSP?** Please
+[open an issue](https://github.com/Aischii/touhou2-psp-remastered/issues/new). Say which PSP model and firmware you have, and
+the stage where it happens. Reports from a PSP-1000 are very welcome.
+
+The port has not been compared side by side with the original, so small differences are possible.
 
 ## Build it yourself
 
