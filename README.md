@@ -12,6 +12,8 @@ An unofficial fan port of **Touhou 2: Story of Eastern Wonderland** (PC-98, 1997
 ![Game files](https://img.shields.io/badge/game%20files-not%20included-green)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
+[![Get it on PSPStore](https://pspstore.baboonlabs.io/badge.svg)](https://pspstore.baboonlabs.io/app/touhou-2-psp-remastered)
+
 </div>
 
 > [!IMPORTANT]
