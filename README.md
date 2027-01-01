@@ -112,8 +112,8 @@ The port has not been compared side by side with the original, so small differen
 
 ## Build it yourself
 
-See [port/README.md](port/README.md) for the PSP program, [tools/converter/README.md](tools/converter/README.md) for the
-converter, and [docs/](docs/README.md) for the decisions and research behind the port.
+See [port/README.md](port/README.md) for the PSP program, and [tools/converter/README.md](tools/converter/README.md) for the
+converter.
 
 ---
 
