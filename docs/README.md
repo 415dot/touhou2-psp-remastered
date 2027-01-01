@@ -2,6 +2,7 @@
 
 | Doc | What it answers |
 | --- | --- |
+| [overview.md](overview.md) | How the code fits together, and where to change what |
 | [../port/README.md](../port/README.md) | How to build the PSP program and run it |
 | [../tools/converter/README.md](../tools/converter/README.md) | How the converter works, and how to use it without the window |
 | [decisions.md](decisions.md) | What was decided, and why. Larger decisions are in [adr/](adr/) |

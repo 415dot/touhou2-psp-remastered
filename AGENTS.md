@@ -5,6 +5,7 @@ from the player's own copy of the game.
 
 - **Changing how anything looks or behaves:** [docs/decisions.md](docs/decisions.md) holds what was decided. It wins
   over your own taste and over the original game.
+- **Finding your way in the code:** [docs/overview.md](docs/overview.md).
 - **Building, running, testing on a PSP:** [port/README.md](port/README.md).
 - **Changing `TH02.DAT` or the setup window:** [tools/converter/README.md](tools/converter/README.md).
 - **Words with a fixed meaning:** [GLOSSARY.md](GLOSSARY.md).
