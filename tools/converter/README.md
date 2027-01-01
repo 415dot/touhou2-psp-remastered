@@ -5,7 +5,7 @@ Your game file is only read, never changed.
 
 ## Use
 
-On Windows, `Touhou2Setup.exe` from the [releases](https://github.com/Aischii/touhou2-psp-remastered/releases/latest) is
+On Windows, `Touhou2Setup.exe` from the [releases](https://github.com/415dot/touhou2-psp-remastered/releases/latest) is
 this converter with a window. Elsewhere, start the same window with Python:
 
 ```bash

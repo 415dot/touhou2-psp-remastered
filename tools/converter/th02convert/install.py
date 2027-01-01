@@ -16,8 +16,9 @@ from pathlib import Path
 
 from . import ConvertError, pack
 
-VERSION = "1.3"
-REPOSITORY = "Aischii/touhou2-psp-remastered"
+VERSION = "1.4"
+REPOSITORY = "415dot/touhou2-psp-remastered"
+REPOSITORY_ID = 1519656839  # stays the same if the owner or the name changes
 FOLDER = "TH02PSP"
 DATA_FILE = "TH02.DAT"
 PROGRAM_FILE = "EBOOT.PBP"
@@ -186,7 +187,7 @@ def fetch(url, progress=lambda done: None):
 
 
 def latest_release():
-    return json.loads(fetch(f"https://api.github.com/repos/{REPOSITORY}/releases/latest"))
+    return json.loads(fetch(f"https://api.github.com/repositories/{REPOSITORY_ID}/releases/latest"))
 
 
 def version_number(text):

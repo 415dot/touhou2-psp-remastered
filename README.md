@@ -8,7 +8,7 @@ An unofficial fan port of **Touhou 2: Story of Eastern Wonderland** (PC-98, 1997
 
 ![Platform](https://img.shields.io/badge/platform-PSP%20%7C%20PPSSPP-7a35b8)
 ![Engine](https://img.shields.io/badge/engine-C%2B%2B17%20%2F%20libgu-00599C)
-[![Release](https://img.shields.io/github/v/release/Aischii/touhou2-psp-remastered?color=blue)](https://github.com/Aischii/touhou2-psp-remastered/releases/latest)
+[![Release](https://img.shields.io/github/v/release/415dot/touhou2-psp-remastered?color=blue)](https://github.com/415dot/touhou2-psp-remastered/releases/latest)
 ![Game files](https://img.shields.io/badge/game%20files-not%20included-green)
 [![License: MIT](https://img.shields.io/badge/license-MIT-green)](LICENSE)
 
@@ -59,7 +59,7 @@ These changes make the game a bit easier than the original. Patterns and scoring
 
 You need a PSP with custom firmware, or [PPSSPP](https://www.ppsspp.org), and about 75 MB of space.
 
-1. Download `Touhou2-PSP-Remastered.zip` from the **[latest release](https://github.com/Aischii/touhou2-psp-remastered/releases/latest)** and unpack it.
+1. Download `Touhou2-PSP-Remastered.zip` from the **[latest release](https://github.com/415dot/touhou2-psp-remastered/releases/latest)** and unpack it.
 2. Connect the PSP over USB and start **`Touhou2Setup.exe`**.
 3. Choose your copy of the game, press **Detect PSP**, then **Convert & Prepare**. This takes a few minutes.
 4. Eject the memory stick and start the game from the PSP's Game menu.
@@ -72,7 +72,7 @@ You need a PSP with custom firmware, or [PPSSPP](https://www.ppsspp.org), and ab
 - **Update PSP** installs the newest version. Scores and settings stay.
 - **Check Updates** finds a newer setup program, downloads it and starts it.
 - Windows may warn about an unknown publisher, because the program is not signed.
-  [GitHub builds it](https://github.com/Aischii/touhou2-psp-remastered/actions) from the source here.
+  [GitHub builds it](https://github.com/415dot/touhou2-psp-remastered/actions) from the source here.
 - For PPSSPP, choose a normal folder in step 3 and open the `EBOOT.PBP` in it.
 
 ### Without Windows, or without the window
@@ -105,7 +105,7 @@ python3 -m th02convert "Touhou 2.hdi" /path/to/memory-stick/PSP/GAME/TH02PSP
 | PPSSPP | Passes automatic play tests of every stage |
 
 **Found a problem, or does it run slowly on your PSP?** Please
-[open an issue](https://github.com/Aischii/touhou2-psp-remastered/issues/new). Say which PSP model and firmware you have, and
+[open an issue](https://github.com/415dot/touhou2-psp-remastered/issues/new). Say which PSP model and firmware you have, and
 the stage where it happens. Reports from a PSP-1000 are very welcome.
 
 The port has not been compared side by side with the original, so small differences are possible.
